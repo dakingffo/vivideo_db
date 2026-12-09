@@ -93,8 +93,11 @@ async def main():
                                 await download_worker.run_job('learning',recommendation)
                             await page.wait_for_selector('#conversation .video-card');await page.wait_for_function('document.querySelector("#conversation [data-cover-state=ready]")!==null')
                             assert await page.locator('#conversation .video-card:not([data-loop-copy])').count()==1
+                            rail=page.locator('#session-recommendations-list')
+                            await rail.locator('.session-recommendation').wait_for()
+                            assert '机器学习 Python 实践' in await rail.inner_text()
                             await page.locator('#message').fill('播放后应保留的草稿')
-                            await page.locator('#conversation [data-action=watch]').first.click();await page.wait_for_selector('#watch-mount video')
+                            await rail.locator('[data-action=watch]').click();await page.wait_for_selector('#watch-mount video')
                             await page.wait_for_function('document.querySelector("#watch-mount video").currentTime>2.5')
                             await page.locator('#watch-mount video').evaluate('(e)=>e.pause()');await page.locator('#close-watch').click()
                             await page.wait_for_timeout(450)
@@ -110,6 +113,9 @@ async def main():
                             await page.screenshot(path='/tmp/vivideo-local-library-mobile.png',full_page=True)
                             await page.locator('[data-page=discover]').click();await page.wait_for_timeout(600);await page.locator('#history-new').click();await page.wait_for_function('welcomeAnimations.length===0')
                             assert await page.evaluate('preparationEventKey')==''
+                            assert await rail.locator('.session-recommendation').count()==0
+                            await page.locator('[data-session="'+sid+'"]').click()
+                            await rail.locator('.session-recommendation').wait_for()
                             await page.evaluate('switchSpace("roaming")');await page.locator('[data-page=library]').click();await page.wait_for_function('document.querySelector("#library-grid").textContent.includes("还没有符合条件的视频")')
                             assert not errors,errors
                             await browser.close()

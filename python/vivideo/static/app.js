@@ -102,6 +102,62 @@ function restoreConversation(){
  history.forEach((m,index)=>{const el=bubble(m.role,m.content);el.dataset.messageIndex=index;if(m.role==='assistant'){lastAssistant=el;const turn=recommendationTurns.find(t=>t.messageIndex===index);if(turn)attachRecommendations(el,restoreVideoSelection(turn.videos,turn.demo),turn.demo)}});
  if(lastAssistant&&!recommendationTurns.length)attachRecommendations(lastAssistant,videos,resultDemo);
  if(lastAssistant&&mode==='zmq')attachTraitProposals(lastAssistant,sessions.find(s=>s.id===activeSession)?.trait_proposals||[]);
+ renderSessionRecommendations();
+}
+let recommendationRailScope='';
+let recommendationRailEntries=[];
+let recommendationRailScrollPending=false;
+
+function renderSessionRecommendations(){
+ const rail=$('#session-recommendations-list');
+ const scope=JSON.stringify([spaceId,activeSession]);
+ const sameSession=scope===recommendationRailScope;
+ const previous=sameSession?recommendationRailEntries:[];
+ const turns=recommendationTurns.length?recommendationTurns:(history.some(message=>message.role==='assistant')?[{videos,demo:resultDemo}]:[]);
+ const byId=new Map();
+ for(const turn of turns){
+  for(const video of restoreVideoSelection(turn.videos||[],turn.demo)){
+   byId.delete(video.id);
+   byId.set(video.id,video);
+  }
+ }
+ // Keep existing entries in place when a delayed result arrives for an older turn.
+ const previousIds=new Set(previous.map(video=>video.id));
+ const entries=previous.filter(video=>byId.has(video.id)).map(video=>byId.get(video.id));
+ entries.push(...Array.from(byId.values()).filter(video=>!previousIds.has(video.id)));
+ if(!sameSession||!rail.childElementCount||JSON.stringify(previous)!==JSON.stringify(entries)){
+  recommendationRailScope=scope;
+  recommendationRailEntries=entries;
+  if(!sameSession||entries.some(video=>!previousIds.has(video.id)))recommendationRailScrollPending=true;
+  const oldTop=sameSession?rail.scrollTop:0;
+  rail.replaceChildren();
+  if(!entries.length){
+   const empty=document.createElement('p');
+   empty.className='session-recommendations-empty';
+   empty.textContent='本会话的推荐视频会显示在这里。';
+   rail.append(empty);
+  }
+  for(const video of entries){
+   const card=document.createElement('article');
+   card.className='session-recommendation';
+   card._video=video;
+   card.innerHTML=coverMarkup(video);
+   const label=document.createElement('button');
+   label.type='button';
+   label.className='session-recommendation-title';
+   label.dataset.action='detail';
+   label.dataset.id=video.id;
+   label.textContent=video.title;
+   card.append(label);
+   rail.append(card);
+  }
+  hydrateCovers(rail);
+  rail.scrollTop=oldTop;
+ }
+ if(recommendationRailScrollPending&&rail.clientHeight){
+  recommendationRailScrollPending=false;
+  rail.scrollTo({top:rail.scrollHeight,behavior:sameSession&&!reducedMotion.matches?'smooth':'instant'});
+ }
 }
 function freshVideos(){return [...initialVideos[spaceId]]}
 function restoreVideoSelection(items,demo){
@@ -176,7 +232,15 @@ function compactCard(v){
  const id=escapeHTML(v.id);
  return `<article class="card compact-card ${v.url?'video-card':''}">${coverMarkup(v)}<div class="card-body"><h3 title="${escapeHTML(v.title)}">${escapeHTML(v.title)}</h3><div class="card-actions"><button data-action="detail" data-id="${id}">查看详情 ↗</button><button data-action="save" data-id="${id}" class="${saved[v.id]?'selected':''}" aria-label="${saved[v.id]?'取消收藏':'收藏'} ${escapeHTML(v.title)}">${saved[v.id]?'★ 已收藏':'☆ 收藏'}</button></div></div></article>`;
 }
-function render(){ document.querySelectorAll('.bubble-results').forEach(el=>{renderShelf(el,el.parentElement._videos)}); $('#detail [data-action=like]')?.classList.toggle('selected',feedback[$('#detail [data-action=like]').dataset.id]==='like');$('#detail [data-action=dislike]')?.classList.toggle('selected',feedback[$('#detail [data-action=dislike]').dataset.id]==='dislike'); renderShelf($('#video-grid'),freshVideos());window.videoCatalog?.rerender();renderTags();hydrateCovers($('#library-grid'));syncStageSize()}
+function render(){ renderSessionRecommendations();document.querySelectorAll('.bubble-results').forEach(el=>{renderShelf(el,el.parentElement._videos)}); $('#detail [data-action=like]')?.classList.toggle('selected',feedback[$('#detail [data-action=like]').dataset.id]==='like');$('#detail [data-action=dislike]')?.classList.toggle('selected',feedback[$('#detail [data-action=dislike]').dataset.id]==='dislike'); renderShelf($('#video-grid'),freshVideos());window.videoCatalog?.rerender();renderTags();hydrateCovers($('#library-grid'));syncStageSize()}
+function updateNavigation(){
+ for(const button of document.querySelectorAll('.topbar-nav .nav')){
+  const active=button.dataset.page===page;
+  button.classList.toggle('active',active);
+  if(active)button.setAttribute('aria-current','page');
+  else button.removeAttribute('aria-current');
+ }
+}
 let navigationVersion=0;
 async function navigate(target){
  if(spaceTransition||target===page)return;
@@ -184,8 +248,7 @@ async function navigate(target){
  const version=++navigationVersion;
  const order=['discover','library','profile'];const direction=order.indexOf(target)>order.indexOf(page)?1:-1;
  const outgoing=$('#'+page);const incoming=$('#'+target);page=target;
- document.querySelectorAll('.nav').forEach(el=>el.classList.toggle('active',el.dataset.page===target));
- $('#page-title').textContent={discover:'对话发现',library:'我的资料库',profile:'偏好'}[target];
+ updateNavigation();
  document.querySelectorAll('.page').forEach(el=>el.getAnimations().forEach(a=>a.cancel()));
  $('.history-sidebar').getAnimations().forEach(a=>a.cancel());
  document.querySelectorAll('.page').forEach(el=>el.classList.toggle('hidden',el!==outgoing));
@@ -194,7 +257,7 @@ async function navigate(target){
   try{await outgoing.animate([{opacity:1,transform:'translateX(0)'},{opacity:0,transform:`translateX(${-direction*35}px)`}],{duration:170,easing:'ease-in'}).finished}catch{}
  }
  if(version!==navigationVersion)return;
- outgoing.classList.add('hidden');incoming.classList.remove('hidden');if(target==='library')refreshLocalCache();if(target==='profile')window.watchHistory?.refresh();
+ outgoing.classList.add('hidden');incoming.classList.remove('hidden');if(target==='discover')renderSessionRecommendations();if(target==='library')refreshLocalCache();if(target==='profile')window.watchHistory?.refresh();
  if(!reducedMotion.matches){
   incoming.animate([{opacity:0,transform:`translateX(${direction*40}px)`},{opacity:1,transform:'translateX(0)'}],{duration:300,easing:'cubic-bezier(.2,.7,.2,1)'});
   if(target==='discover')$('.history-sidebar').animate([{opacity:0,transform:'translateX(25px)'},{opacity:1,transform:'translateX(0)'}],{duration:420,easing:'ease-out'});
@@ -249,7 +312,7 @@ $('#tags').onclick=async e=>{
  const button=e.target.closest('[data-trait]');if(!button)return;const origin=spaceId;button.disabled=true;
  try{await stateAPI(origin,'/traits/'+button.dataset.trait,{method:'DELETE'});if(origin!==spaceId)return;spaceTraits=spaceTraits.filter(t=>t.id!==button.dataset.trait);tags=spaceTraits.map(t=>t.text);persist('traits',spaceTraits);persist('tags',tags);render()}catch(error){button.disabled=false;toast(error.message)}
 };
-document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;const v=b.closest('.bubble')?._videos?.find(v=>v.id===b.dataset.id)||b.closest('#detail')?._video||videos.find(v=>v.id===b.dataset.id)||saved[b.dataset.id]||window.videoCatalog?.find(b.dataset.id)||localCacheVideos.get(b.dataset.id)||freshVideos().find(v=>v.id===b.dataset.id);if(!v)return;const action=b.dataset.action;if(action==='save'){if(saved[v.id]){delete saved[v.id];toast('已取消收藏')}else{saved[v.id]=v;toast('已加入我的资料库')}persist('saved',saved);if(v.local)stateAPI(spaceId,'/local-videos/'+encodeURIComponent(v.id),{method:'PATCH',body:JSON.stringify({pinned:Boolean(saved[v.id])})}).catch(error=>toast(error.message));render()}else if(action==='like'||action==='dislike'){feedback[v.id]=feedback[v.id]===action?null:action;persist('feedback',feedback);render();toast('反馈已保存在本地，后端接入后可用于画像更新')}else if(action==='detail'){showDetail(v)}else if(action==='watch'){startWatch(v,b)}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;const v=b.closest('.session-recommendation')?._video||b.closest('.bubble')?._videos?.find(v=>v.id===b.dataset.id)||b.closest('#detail')?._video||videos.find(v=>v.id===b.dataset.id)||saved[b.dataset.id]||window.videoCatalog?.find(b.dataset.id)||localCacheVideos.get(b.dataset.id)||freshVideos().find(v=>v.id===b.dataset.id);if(!v)return;const action=b.dataset.action;if(action==='save'){if(saved[v.id]){delete saved[v.id];toast('已取消收藏')}else{saved[v.id]=v;toast('已加入我的资料库')}persist('saved',saved);if(v.local)stateAPI(spaceId,'/local-videos/'+encodeURIComponent(v.id),{method:'PATCH',body:JSON.stringify({pinned:Boolean(saved[v.id])})}).catch(error=>toast(error.message));render()}else if(action==='like'||action==='dislike'){feedback[v.id]=feedback[v.id]===action?null:action;persist('feedback',feedback);render();toast('反馈已保存在本地，后端接入后可用于画像更新')}else if(action==='detail'){showDetail(v)}else if(action==='watch'){startWatch(v,b)}});
 function videoDestination(v){try{const url=new URL(v.url);if(['https:','http:'].includes(url.protocol))return url.href}catch{}return 'https://search.bilibili.com/all?keyword='+encodeURIComponent(v.title)}
 function showDetail(v){$('#detail')._video=v;$('#detail-content').innerHTML=`<span class="eyebrow">VIDEO DETAILS</span><h2 style="margin-top:20px">${escapeHTML(v.title)}</h2>${v.url?`<button type="button" class="primary" data-action="watch" data-id="${escapeHTML(v.id)}">在这里播放 ▶</button>`:''}<p>${escapeHTML(v.summary)}</p><p>${escapeHTML(v.author)}${v.minutes?' · '+escapeHTML(v.minutes)+' 分钟':''}${v.level?' · '+escapeHTML(v.level):''}</p><div class="card-tags"><span>${escapeHTML(v.category)}</span><span>${escapeHTML(v.style)}</span></div><p class="detail-reason">✦ 推荐理由<br>${escapeHTML(v.reason||'示例推荐：探索 AI 与工程实践，找到下一步学习方向。')}</p><div class="card-actions detail-feedback"><button data-action="like" data-id="${escapeHTML(v.id)}" class="${feedback[v.id]==='like'?'selected':''}">♡ 喜欢</button><button data-action="dislike" data-id="${escapeHTML(v.id)}" class="${feedback[v.id]==='dislike'?'selected':''}">− 不感兴趣</button></div><br><a class="external" target="_blank" rel="noopener noreferrer" href="${escapeHTML(videoDestination(v))}">${v.url?'打开原视频 ↗':'在 Bilibili 搜索此主题 ↗'}</a><p style="font-size:10px">${v.url?'来自网络搜索，内容与可用性以来源平台为准。':'当前为虚构示例元数据，搜索链接不代表已核验的视频来源。'}</p>`;$('#detail').showModal()}
 $('#close-detail').onclick=()=>$('#detail').close();$('#detail').onclick=e=>{if(e.target===$('#detail')){const r=$('#detail').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('#detail').close()}};
@@ -263,14 +326,14 @@ document.addEventListener('click',e=>{if(!e.target.closest('.space-picker'))setS
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#space-menu').classList.contains('hidden')){setSpaceMenu(false);$('#space-toggle').focus()}});
 function updateSpaceIdentity(){
  const space=SPACES.find(s=>s.id===spaceId);document.documentElement.style.setProperty('--tone',space.hue);
- document.documentElement.dataset.space=spaceId;$('#space-name').textContent=space.name;$('#sidebar-space-name').textContent=space.name;$('.breadcrumb').textContent=space.name;
+ document.documentElement.dataset.space=spaceId;$('#space-name').textContent=space.name;
  const prompts={
   learning:[['✧ AI Agent 入门','想了解 AI Agent，适合入门，偏实战，20 分钟以内'],['↗ 拓宽科技视野','推荐一些能拓宽视野的科技视频'],['◷ 十分钟学点新知','只有十分钟，想学一个有趣的新知识']],
   roaming:[['☷ 威尼斯漫步','想看看威尼斯的水巷和街头生活，节奏轻松一点'],['↗ 城市漫步','推荐一些有当地文化和生活细节的城市漫步视频'],['◷ 自然一刻','想看十分钟的自然风景，放松一下']],
  }[spaceId];
  document.querySelectorAll('[data-prompt]').forEach((el,i)=>{el.textContent=prompts[i][0];el.dataset.prompt=prompts[i][1]});
  $('#message').placeholder='想看点什么？试试「'+prompts[0][1]+'」';
- renderSpaceMenu();renderSpaceArt();
+ renderSpaceMenu();
 }
 function stashSpace(){
  persist('view',{history,videos,recommendationTurns,activeSession,resultDemo,chatStarted,page,draft:pendingMessage||$('#message').value,tagDraft:$('#tag-input').value,scrollY:window.scrollY,trackScroll:$('#video-grid').scrollLeft});
@@ -285,8 +348,7 @@ function loadSpace(){
  $('#personalized').checked=readSpace('personalized',true);$('#message').value=view?.draft||'';$('#tag-input').value=view?.tagDraft||'';
  setChatStarted(view?.chatStarted??history.length>0);restoreConversation();
  document.querySelectorAll('.page').forEach(el=>el.classList.toggle('hidden',el.id!==page));
- document.querySelectorAll('.nav').forEach(el=>el.classList.toggle('active',el.dataset.page===page));
- $('#page-title').textContent={discover:'对话发现',library:'我的资料库',profile:'偏好'}[page];
+ updateNavigation();
  updateSpaceIdentity();window.videoCatalog?.setSpace();window.watchHistory?.setSpace();window.videoNotes?.setSpace();updateResultHeading();render();renderSessions();refreshServiceStatus();
  setShelfPosition($('#video-grid'),view?.trackScroll||0);
  return view?.scrollY||0;
@@ -431,28 +493,6 @@ document.addEventListener('click',e=>{const button=e.target.closest('[data-shelf
 $('#carousel-prev').onclick=()=>scrollCards(-1);$('#carousel-next').onclick=()=>scrollCards(1);
 track.addEventListener('keydown',e=>{if(e.target===track&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();scrollCards(e.key==='ArrowLeft'?-1:1)}});
 
-const ART_ICONS={
- book:'<path d="M12 5v15M3 4c3-1 6-1 9 1 3-2 6-2 9-1v15c-3-1-6-1-9 1-3-2-6-2-9-1Z"/>',
- code:'<path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18"/>',
- bulb:'<path d="M9 18h6m-6 3h6M8 14a7 7 0 1 1 8 0l-1 2H9Z"/>',
- cap:'<path d="m2 9 10-5 10 5-10 5Zm4 3v6c4 3 8 3 12 0v-6m4-3v8"/>',
- flask:'<path d="M9 3h6m-5 0v7l-6 9c-1 2 0 3 2 3h12c2 0 3-1 2-3l-6-9V3M7 16h10"/>',
- pencil:'<path d="m4 16-1 5 5-1L21 7l-4-4Zm10-10 4 4"/>',
- compass:'<circle cx="12" cy="12" r="9"/><path d="m16 8-3 5-5 3 3-5Z"/>',
- mountain:'<path d="m2 20 8-15 5 9 3-5 5 11Zm5-9 3 2 2-1"/>',
- planet:'<circle cx="12" cy="12" r="7"/><ellipse cx="12" cy="12" rx="12" ry="4" transform="rotate(-30 12 12)"/>',
- map:'<path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2Zm6-2v16m6-14v16"/>',
- wave:'<path d="M2 7c3-5 5 5 10 0s7 5 10 0M2 12c3-5 5 5 10 0s7 5 10 0M2 17c3-5 5 5 10 0s7 5 10 0"/>',
- camera:'<rect x="2" y="6" width="20" height="15" rx="3"/><path d="m7 6 2-3h6l2 3"/><circle cx="12" cy="13" r="4"/>'
-};
-function renderSpaceArt(){
- const icons=spaceId==='learning'?['book','code','bulb','cap','flask','pencil']:['compass','mountain','planet','map','wave','camera'];
- const group=offset=>`<div class="icon-group">${icons.map((_,i)=>{const name=icons[(i+offset)%icons.length];return `<span class="art-tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${ART_ICONS[name]}</svg></span>`}).join('')}</div>`;
- $('#space-art').innerHTML=[0,3].map(offset=>`<div class="icon-lane"><div class="icon-belt">${group(offset)}${group(offset)}</div></div>`).join('');
- $('.side-note .tiny-label').textContent=spaceId==='learning'?'让每一次观看都有方向':'让每一次漫游都有惊喜';
- $('.side-note p').innerHTML=spaceId==='learning'?'从你的好奇心出发，<br>找到值得花时间的内容。':'跟着好奇心走走，<br>偶然遇见，也值得停留。';
- if(!reducedMotion.matches)$('#space-art').animate([{opacity:0,transform:`translateX(${spaceId==='learning'?-12:12}px)`},{opacity:1,transform:'translateX(0)'}],{duration:450,easing:'ease-out'});
-}
 let modelConfigs=[],selectedModelId=null,editingModelId=null,settingsSpaceId=null,settingsBusy=false;
 function resetKeyVisibility(){ $('#api-key').type='password';$('#toggle-api-key').textContent='显示';$('#toggle-api-key').setAttribute('aria-pressed','false');$('#toggle-api-key').setAttribute('aria-label','显示 API Key') }
 function modelStatus(message){$('#model-settings-status').textContent=message}
@@ -744,6 +784,7 @@ function applyPreparation(data){
   note.textContent=plan.status==='failed'?'视频准备暂时失败，可稍后重试或更换方向。':plan.error?plan.error:waiting?`正在准备「${plan.topic}」的视频 · ${ready} 条已就绪，${waiting} 条候选待准备`:ready?`「${plan.topic}」已有 ${ready} 条本地缓存`:plan.status==='prepared'?'暂未找到可用视频，可以调整具体方向。':`正在为「${plan.topic}」寻找并准备视频…`;
   host.append(note);
  }
+ renderSessionRecommendations();
  persist('view',{...readSpace('view',{}),recommendationTurns,videos});
 }
 document.addEventListener('visibilitychange',()=>syncPreparationEvents());

@@ -1,17 +1,32 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ViVideo · 找到此刻想看的</title><link rel="stylesheet" href="/static/style.css?v=library-5"><link rel="stylesheet" href="/static/library.css?v=library-5"><link rel="stylesheet" href="/static/watch-history.css?v=1"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ViVideo · 找到此刻想看的</title><link rel="stylesheet" href="/static/style.css?v=library-5"><link rel="stylesheet" href="/static/library.css?v=library-5"><link rel="stylesheet" href="/static/watch-history.css?v=1"><link rel="stylesheet" href="/static/navigation.css?v=5"></head>
 <body>
-<aside class="sidebar">
-<div class="brand-row"><a class="brand" href="/"><span class="logo">v<span>ı</span></span> vivideo</a><button id="open-settings" class="settings-button" aria-label="模型 API 设置" title="模型 API 设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m9 3-1 3-3 1-2 3 2 2-1 3 3 2 3-1 2 3 3-1 1-3 3-1 2-3-2-2 1-3-3-2-3 1-2-3Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
-<div class="space-picker"><button id="space-toggle" class="workspace" aria-expanded="false" aria-controls="space-menu"><span><i class="space-dot"></i><span id="space-name">学习空间</span></span><span class="space-chevron">⌄</span></button><div id="space-menu" class="space-menu hidden" aria-label="选择空间"><div class="space-menu-label">切换你的探索空间</div><div id="space-options"></div><p>独立对话 · 独立收藏 · 独立偏好</p></div></div>
-<nav aria-label="主导航"><button class="nav active" data-page="discover">✦ <span>对话发现</span></button><button class="nav" data-page="library">▤ <span>我的资料库</span><small id="saved-count">0</small></button><button class="nav" data-page="profile">⚙ <span>偏好</span></button></nav>
-<div class="side-note"><span class="tiny-label">让每一次观看都有方向</span><p>从你的好奇心出发，<br>找到值得花时间的内容。</p><div id="space-art" class="space-art" aria-hidden="true"></div></div>
-<div class="sidebar-bottom"><span class="avatar">我</span><div><span id="sidebar-space-name">学习空间</span><small>本地体验 · 无需登录</small></div><span class="online"></span></div>
-</aside>
+<header class="app-topbar">
+  <div class="topbar-glass" aria-hidden="true">
+    <div class="topbar-liquid"></div>
+    <div class="topbar-particles"></div>
+  </div>
+  <div class="app-topbar-inner">
+    <div class="topbar-controls">
+      <a class="brand" href="/"><span class="logo">v<span>ı</span></span> vivideo</a>
+      <button id="open-settings" class="settings-button" type="button" aria-label="模型 API 设置" title="模型 API 设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m9 3-1 3-3 1-2 3 2 2-1 3 3 1 2 3 3-1 1-3 3-1 2-3-2-2 1-3-3-2-3 1-2-3Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+      <div class="space-picker"><button id="space-toggle" class="workspace" aria-expanded="false" aria-controls="space-menu"><span><i class="space-dot"></i><span id="space-name">学习空间</span></span><span class="space-chevron">⌄</span></button><div id="space-menu" class="space-menu hidden" aria-label="选择空间"><div class="space-menu-label">切换你的探索空间</div><div id="space-options"></div><p>独立对话 · 独立收藏 · 独立偏好</p></div></div>
+    </div>
+    <nav class="topbar-nav" aria-label="主导航">
+      <button class="nav active" type="button" data-page="discover" aria-current="page"><span class="topbar-nav-icon" aria-hidden="true">✦</span><span>对话发现</span></button>
+      <button class="nav" type="button" data-page="library"><span class="topbar-nav-icon" aria-hidden="true">▤</span><span>资料库</span><small id="saved-count">0</small></button>
+      <button class="nav" type="button" data-page="profile"><span class="topbar-nav-icon" aria-hidden="true">⚙</span><span>偏好</span></button>
+    </nav>
+    <div class="service-statuses" role="status" aria-live="polite"><span id="database-status" class="status" data-state="checking">数据库服务检测中</span><span id="model-api-status" class="status" data-state="checking">模型 API 检测中</span></div>
+  </div>
+</header>
 <main>
-<header><div><span class="breadcrumb">工作空间</span><span class="slash">/</span><span id="page-title">对话发现</span></div><div class="header-right"><div class="service-statuses" role="status" aria-live="polite"><span id="database-status" class="status" data-state="checking">数据库服务检测中</span><span id="model-api-status" class="status" data-state="checking">模型 API 检测中</span></div></div></header>
 <section id="discover" class="page discover-layout">
+<aside class="session-recommendations" aria-labelledby="session-recommendations-title">
+  <h2 id="session-recommendations-title">本会话推荐</h2>
+  <div id="session-recommendations-list" class="session-recommendations-list" tabindex="0" role="region" aria-label="本会话推荐的视频" aria-live="polite"></div>
+</aside>
 <div class="discover-content"><div class="watch-region" id="watch-region"><div class="conversation-stage"><div id="welcome-panel" class="welcome-panel"><div class="welcome-content"><div class="recommendations"><div class="section-heading"><div><h2 id="result-title">为你的好奇心准备</h2><p id="result-subtitle">看看推荐结果会如何呈现，或开始一段新的对话</p></div><div class="shelf-tools"><span class="pill">示例内容 · 5 条</span><button id="carousel-prev" aria-label="向左滚动推荐">←</button><button id="carousel-next" aria-label="向右滚动推荐">→</button></div></div>
 <div id="video-grid" class="video-grid recommendation-track" tabindex="0" aria-label="视频推荐，左右方向键滚动"></div>
 </div>
@@ -53,7 +68,6 @@
   <div class="watch-insights"><section class="watch-insight"><div class="watch-subheading"><h3>每日足迹</h3><span>每天多一点好奇</span></div><div class="watch-table-scroll"><table id="watch-daily"><thead><tr><th>日期</th><th>次数</th><th>视频</th><th>观看时长</th></tr></thead><tbody></tbody></table></div></section><section class="watch-insight"><div class="watch-subheading"><h3>停留最多的内容</h3><span>按观看时长 · 前五</span></div><ol id="watch-ranking"></ol></section></div>
   <section class="watch-records"><div class="watch-subheading"><div><h3>观看历史</h3><p>搜索仅筛选历史记录，上方统计按所选时间范围计算。</p></div><span id="watch-record-count">0 条记录</span></div><form id="watch-search-form"><label class="sr-only" for="watch-query">搜索观看历史</label><input id="watch-query" type="search" maxlength="100" placeholder="找找看过的视频…"><button type="submit">搜索</button></form><div id="watch-records" aria-live="polite"></div><nav id="watch-pagination" aria-label="观看历史分页" hidden><button id="watch-prev" type="button">← 上一页</button><span id="watch-page"></span><button id="watch-next" type="button">下一页 →</button></nav></section>
 </section></section>
-<footer>vivideo <span>少一点漫无目的，多一点有所收获。</span><small>课程原型 / V0.1</small></footer>
 </main>
 <dialog id="detail"><button id="close-detail" class="close" aria-label="关闭详情">×</button><div id="detail-content"></div></dialog><div id="toast" role="status"></div>
 <dialog id="settings-dialog" aria-labelledby="settings-title"><button id="close-settings" class="close" aria-label="关闭模型设置">×</button><span class="eyebrow">MODEL CONNECTION</span><h2 id="settings-title">模型 API</h2><p class="settings-description">为<span id="settings-space-name">学习空间</span>选择模型。已保存的配置可在不同空间复用。</p><div class="model-list-heading"><span>已保存的模型</span><button id="new-model-config" class="text-button" type="button">＋ 新增</button></div><div id="model-config-list" aria-label="已保存的模型"></div><p id="model-settings-status" role="status" aria-live="polite"></p><form id="settings-form"><h3 id="model-editor-title">新增配置</h3><label for="api-name">配置名称</label><input id="api-name" placeholder="例如：日常对话 · Qwen" maxlength="80" required><label for="api-base">API Base URL</label><input id="api-base" type="url" placeholder="https://your-api.example/v1" autocomplete="off" maxlength="500" required><label for="api-model">模型名称</label><input id="api-model" placeholder="填写服务商提供的模型 ID" autocomplete="off" maxlength="120" required><label for="api-key">API Key</label><div class="secret-field"><input id="api-key" type="password" placeholder="填写 API Key" autocomplete="off" spellcheck="false" maxlength="1000"><button id="toggle-api-key" type="button" aria-label="显示 API Key" aria-pressed="false">显示</button></div><label class="remove-key-label"><input id="remove-api-key" type="checkbox">移除已保存的密钥</label><p class="settings-help">配置和密钥会保存，重新打开仍可使用。编辑时密钥留空表示保留原值。</p><div class="settings-mode">演示推荐暂不调用模型 API。</div><div class="settings-actions"><button id="cancel-model-edit" class="text-button" type="button">收起编辑</button><button class="primary" type="submit">保存配置</button></div></form></dialog>
@@ -107,5 +121,5 @@
   <form id="video-notes-form"><label for="video-notes-name">笔记标题</label><input id="video-notes-name" maxlength="80" required placeholder="给这段想法起个名字"><label for="video-notes-content">我的笔记</label><textarea id="video-notes-content" maxlength="10000" rows="8" placeholder="记下一个观点、一个疑问，或下一步想做的事…"></textarea><p id="video-notes-status" role="status" aria-live="polite"></p><button id="reload-video-notes" type="button" hidden>重新加载已保存内容</button><div class="dialog-actions"><button id="delete-video-note" type="button" hidden>删除笔记</button><button id="save-video-note" class="primary" type="submit">保存笔记</button></div></form>
   <details id="video-note-versions" hidden><summary>修改记录 · 最近 20 次</summary><div id="video-note-revisions"></div></details>
 </dialog>
-<script src="/static/watch-accumulator.js"></script><script src="/static/app.js?v=library-5"></script><script src="/static/catalog.js?v=library-5"></script><script src="/static/watch-history.js?v=1"></script><script src="/static/video-notes.js?v=1"></script>
+<script src="/static/watch-accumulator.js"></script><script src="/static/app.js?v=topbar-1"></script><script src="/static/catalog.js?v=library-5"></script><script src="/static/watch-history.js?v=1"></script><script src="/static/video-notes.js?v=1"></script>
 </body></html>
