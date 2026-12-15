@@ -1,3 +1,7 @@
+import csv
+import io
+from unicodedata import normalize
+
 from fastapi import APIRouter, Query, HTTPException, Response
 from typing import Optional
 from datetime import datetime, timezone, timedelta
@@ -7,7 +11,7 @@ from . import storage
 from .storage import StateError  # 从主项目引入异常
 from .history_store import (
     get_history_page, delete_history_event, 
-    get_stats, get_daily_stats
+    get_stats, get_daily_stats, iter_history_for_export
 )
 
 router = APIRouter(prefix="/api/spaces/{space_id}")
@@ -47,6 +51,13 @@ def parse_time_range(from_ms: Optional[int], to_ms: Optional[int]) -> tuple[int,
         raise StateError("Invalid timestamp", 422)
     return from_ms, to_ms
 
+def history_keyword(q: Optional[str]) -> Optional[str]:
+    keyword = q.strip() if q else ''
+    if len(keyword) > 100:
+        raise StateError("Keyword exceeds 100 characters", 422)
+    return keyword or None
+
+
 @router.get("/watch-history")
 def get_history(
     space_id: str,
@@ -59,13 +70,7 @@ def get_history(
     validate_space(space_id)
     from_ms, to_ms = parse_time_range(from_ms, to_ms)
     
-    keyword = None
-    if q is not None:
-        q = q.strip()
-        if len(q) > 100:
-            raise StateError("Keyword exceeds 100 characters", 422)
-        if q:
-            keyword = q
+    keyword = history_keyword(q)
 
     with storage.database(space_id) as db:
         data = get_history_page(db, from_ms, to_ms, keyword, limit, offset)
@@ -78,6 +83,45 @@ def get_history(
         "from_ms": from_ms,
         "to_ms": to_ms
     }
+
+
+def spreadsheet_title(title: str) -> str:
+    if title.startswith(('\t', '\r', '\n')) or normalize('NFKC', title).lstrip().startswith(('=', '+', '-', '@')):
+        return "'" + title
+    return title
+
+
+@router.get("/watch-history.csv")
+def export_history(
+    space_id: str,
+    from_ms: Optional[int] = Query(None),
+    to_ms: Optional[int] = Query(None),
+    q: Optional[str] = Query(None),
+):
+    validate_space(space_id)
+    from_ms, to_ms = parse_time_range(from_ms, to_ms)
+    keyword = history_keyword(q)
+    output = io.StringIO(newline='')
+    writer = csv.writer(output)
+    writer.writerow(['视频标题', '观看时间（北京时间）', '观看秒数', '视频总秒数', '观看比例'])
+    with storage.database(space_id) as db:
+        for row in iter_history_for_export(db, from_ms, to_ms, keyword):
+            timestamp = datetime.fromtimestamp(row['created'] / 1000, tz=BJT)
+            writer.writerow([
+                spreadsheet_title(row['title']), timestamp.strftime('%Y-%m-%d %H:%M:%S'),
+                row['counted_seconds'], row['duration_seconds'],
+                f"{row['progress']:.2%}" if row['progress'] is not None else '',
+            ])
+    start = datetime.fromtimestamp(from_ms / 1000, tz=BJT).date()
+    end = datetime.fromtimestamp((to_ms - 1) / 1000, tz=BJT).date()
+    return Response(
+        content=output.getvalue().encode('utf-8-sig'),
+        media_type='text/csv; charset=utf-8',
+        headers={
+            'Content-Disposition': f'attachment; filename="watch-history-{space_id}-{start}-{end}.csv"',
+            'Cache-Control': 'no-store',
+        },
+    )
 
 @router.delete("/watch-history/{event_id}")
 def delete_history(space_id: str, event_id: str):

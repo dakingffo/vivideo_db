@@ -27,7 +27,6 @@ LEFT JOIN media_assets ma ON v.id = ma.video_id
 WHERE we.created >= ? AND we.created < ?
   AND (? IS NULL OR instr(COALESCE(NULLIF(ma.title, ''), v.id), ?) > 0)
 ORDER BY we.created DESC, we.id ASC
-LIMIT ? OFFSET ?;
 """
 
 SQL_STATS_OVERVIEW = """
@@ -95,7 +94,7 @@ def get_history_page(db: sqlite3.Connection, from_ms: int, to_ms: int, keyword: 
     
     count_res, list_res = _execute_read_transaction(db, [
         (SQL_COUNT_HISTORY, (from_ms, to_ms, like_kw, like_kw)),
-        (SQL_LIST_HISTORY, (from_ms, to_ms, like_kw, like_kw, limit, offset))
+        (SQL_LIST_HISTORY + "LIMIT ? OFFSET ?", (from_ms, to_ms, like_kw, like_kw, limit, offset))
     ])
     
     total = count_res[0][0]
@@ -108,6 +107,11 @@ def get_history_page(db: sqlite3.Connection, from_ms: int, to_ms: int, keyword: 
         } for row in list_res
     ]
     return {"total": total, "items": items}
+
+
+def iter_history_for_export(db, from_ms, to_ms, keyword):
+    ensure_schema(db)
+    return db.execute(SQL_LIST_HISTORY, (from_ms, to_ms, keyword, keyword))
 
 def delete_history_event(db: sqlite3.Connection, event_id: str) -> bool:
     ensure_schema(db)

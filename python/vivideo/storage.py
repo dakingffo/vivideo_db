@@ -230,7 +230,7 @@ def complete_request(space, sid, rid, message, result, memory, video_links, prop
         if library.enabled():
             for video in video_links:
                 library.upsert_video(db,video)
-            plan=library.commit_plan(db,sid,rid,preparation,message,result.get('videos',[]))
+            plan=library.commit_plan(db,sid,rid,preparation,message,result.get('videos',[]),space=space)
             if plan:
                 result['preparation']=library.public_plan(db,plan)
                 if plan['phase']=='clarifying':

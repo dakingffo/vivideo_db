@@ -80,7 +80,11 @@ def check_bind(host,port):
     errors=[]
     for family,kind,protocol,_,address in socket.getaddrinfo(host,port,type=socket.SOCK_STREAM):
         try:
-            with socket.socket(family,kind,protocol) as probe:probe.bind(address)
+            with socket.socket(family,kind,protocol) as probe:
+                if os.name == 'posix':
+                    # Match the server's bind behavior during TCP connection teardown.
+                    probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                probe.bind(address)
             return
         except OSError as exc:errors.append(exc)
     raise ValueError(f'无法监听 {host}:{port}，请检查地址或端口占用') from (errors[-1] if errors else None)

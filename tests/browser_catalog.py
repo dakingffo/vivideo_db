@@ -51,7 +51,17 @@ async def main():
                     await page.wait_for_function('document.querySelectorAll(".catalog-card").length===2')
                     assert await page.locator('#local-cache-list').count()==0
                     assert await page.locator('#search').evaluate('(el)=>getComputedStyle(el).borderTopWidth')=='0px'
-                    assert await page.locator('#cache-state').evaluate('(el)=>getComputedStyle(el).appearance')=='none'
+                    assert await page.locator('#library-grid [data-catalog-id=browser-missing]').count()==0
+                    await page.locator('#library-unready summary').click()
+                    await page.locator('#unready-grid [data-catalog-id=browser-missing]').wait_for()
+                    assert await page.locator('#unready-grid [data-catalog-id=browser-ready]').count()==0
+                    await page.locator('#library-unready summary').click()
+                    await page.locator('#library-grid [data-catalog-id=browser-ready] [data-action=save]').click()
+                    await page.locator('#library-saved summary').click()
+                    await page.locator('#saved-grid [data-catalog-id=browser-ready]').wait_for()
+                    await page.locator('#saved-grid [data-action=save]').click()
+                    await page.locator('#saved-grid .empty').wait_for()
+                    await page.locator('#library-saved summary').click()
                     assert await page.locator('#import-video-form').is_visible()
                     assert await page.locator('#cache-quota-form').is_visible()
                     await page.locator('#manage-catalog-tags').click()
@@ -63,7 +73,7 @@ async def main():
                     await page.locator('#confirm-tag-action').click()
                     await page.wait_for_function('!document.querySelector("#tag-dialog").open')
                     await page.locator('#close-catalog-manager').click()
-                    card=page.locator('[data-catalog-id=browser-ready]')
+                    card=page.locator('#library-grid [data-catalog-id=browser-ready]')
                     await card.locator('[data-edit-tags]').click()
                     await page.locator('#video-tag-choices input').check()
                     await page.locator('#save-video-tags').click()

@@ -101,10 +101,8 @@ async def search_plan(space, job):
         queries=json.loads(plan['queries']);db.execute("UPDATE preparations SET status='searching',error='' WHERE id=?",(plan['id'],))
     # Reuse enough matching local files without waiting for any external search.
     with storage.database(space) as db:
-        matches=set()
-        for query in queries:
-            matches.update(r[0] for r in db.execute("SELECT a.video_id FROM media_assets a JOIN videos v ON v.id=a.video_id WHERE a.state='ready' AND instr(lower(a.title||' '||a.summary||' '||v.query),lower(?))>0 LIMIT 10",(query,)))
-        if len(matches)>=library.limits()['batch']:
+        matches, exact_count=library.ready_cache_matches(db,space,plan['topic'],queries)
+        if exact_count>=library.limits()['batch']:
             current=db.execute("SELECT 1 FROM download_jobs WHERE id=? AND owner=? AND status='running'",(job['id'],job['owner'])).fetchone()
             if current:
                 for vid in matches:db.execute('INSERT OR IGNORE INTO plan_candidates VALUES (?,?)',(plan['id'],vid))
@@ -118,17 +116,14 @@ async def search_plan(space, job):
             results=await search_videos(query,limit=6);succeeded=True
             candidates.extend({**r,'query':query} for r in results)
         except Exception:continue
-    if not succeeded:raise DownloadError('网络搜索暂不可用，请稍后重试')
+    if not succeeded and not matches:raise DownloadError('网络搜索暂不可用，请稍后重试')
     with storage.database(space) as db:
         db.execute('BEGIN IMMEDIATE')
         current=db.execute('SELECT * FROM download_jobs WHERE id=? AND owner=? AND status=\'running\'',(job['id'],job['owner'])).fetchone()
         plan=db.execute("SELECT * FROM preparations WHERE id=? AND status!='superseded'",(job['target'],)).fetchone()
         if not current or not plan:return
         seen=set()
-        # Cheap cache hits before any new download; match the current search terms.
-        for query in queries:
-            for row in db.execute("SELECT a.video_id FROM media_assets a JOIN videos v ON v.id=a.video_id WHERE a.state='ready' AND (instr(lower(a.title||' '||a.summary||' '||v.query),lower(?))>0)",(query,)):
-                db.execute('INSERT OR IGNORE INTO plan_candidates VALUES (?,?)',(plan['id'],row['video_id']))
+        db.executemany('INSERT OR IGNORE INTO plan_candidates VALUES (?,?)',[(plan['id'],vid) for vid in matches])
         for row in candidates:
             if len(seen)>=10:break
             vid=library.upsert_video(db,row)

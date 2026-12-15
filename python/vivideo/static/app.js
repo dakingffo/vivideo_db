@@ -21,30 +21,73 @@ if(!read('vivideo.spacesMigrated',false)){
 let saved={},tags=[],feedback={},notes={},sessions=[],activeSession=null;
 let videos=[],initialVideos={learning:[],roaming:[]},history=[],busy=false,mode='demo',page='discover',resultDemo=true;
 let spaceTransition=false,ready=false,requestController=null,pendingMessage='';
-let chatStarted=false,welcomeAnimations=[],stageTransitionVersion=0,returningToWelcome=false,recommendationTurns=[];
+let chatStarted=false,welcomeAnimations=[],stageTransitionVersion=0,recommendationTurns=[];
 const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+
+function showChatView(started,panel,conversation){
+ panel.classList.toggle('hidden',started);
+ conversation.classList.toggle('hidden',!started);
+ if(started)conversation.scrollTop=conversation.scrollHeight;
+ else conversation.replaceChildren();
+}
+
+async function sweepChatView(started,panel,conversation,curtain,version){
+ const strips=[...curtain.children];
+ curtain.hidden=false;
+ const width=curtain.clientWidth,height=curtain.clientHeight;
+ const angle=Math.atan2(height,width);
+ const sin=Math.sin(angle),cos=Math.cos(angle);
+ // Project the rectangle onto the strip axes so the pills cover every corner.
+ const thickness=(width*sin+height*cos)/strips.length;
+ const length=width*cos+height*sin+thickness+16;
+ strips.forEach((strip,index)=>{
+  const offset=(index-(strips.length-1)/2)*thickness;
+  Object.assign(strip.style,{
+   width:`${length}px`,height:`${thickness+1}px`,
+   left:`${width/2+offset*sin}px`,top:`${height/2+offset*cos}px`
+  });
+ });
+ const frame=shift=>({transform:`translate(-50%, -50%) rotate(${-angle}rad) translateX(${shift}%)`});
+ const sweep=entering=>strips.map((strip,index)=>{
+  const fromLowerLeft=index%2===0;
+  const start=fromLowerLeft?-104:104;
+  const lane=Math.floor(index/2);
+  const stagger=fromLowerLeft?strips.length/2-1-lane:lane;
+  return strip.animate(entering?[frame(start),frame(0)]:[frame(0),frame(-start)],{
+   duration:340,delay:stagger*30,fill:'both',
+   easing:entering?'cubic-bezier(.32,.03,.19,1)':'cubic-bezier(.55,0,.3,1)'
+  });
+ });
+ try{
+  welcomeAnimations=sweep(true);
+  await Promise.all(welcomeAnimations.map(animation=>animation.finished));
+  if(version!==stageTransitionVersion)return;
+  showChatView(started,panel,conversation);
+  const entrance=welcomeAnimations;
+  welcomeAnimations=sweep(false);
+  entrance.forEach(animation=>animation.cancel());
+  await Promise.all(welcomeAnimations.map(animation=>animation.finished));
+ }catch(error){
+  if(error.name!=='AbortError')console.error(error);
+ }finally{
+  if(version===stageTransitionVersion){
+   showChatView(started,panel,conversation);
+   curtain.hidden=true;
+   welcomeAnimations.forEach(animation=>animation.cancel());welcomeAnimations=[];
+  }
+ }
+}
+
 function setChatStarted(started,animate=false){
- const panel=$('#welcome-panel');const conversation=$('#conversation');const version=++stageTransitionVersion;
+ const panel=$('#welcome-panel'),conversation=$('#conversation'),curtain=$('#conversation-curtain');
+ const version=++stageTransitionVersion;
  welcomeAnimations.forEach(animation=>animation.cancel());welcomeAnimations=[];
- if(returningToWelcome){conversation.replaceChildren();returningToWelcome=false}
+ curtain.hidden=true;
  chatStarted=started;$('.discover-content').classList.toggle('chat-active',started);
  panel.inert=started;conversation.inert=!started;panel.setAttribute('aria-hidden',String(started));conversation.setAttribute('aria-hidden',String(!started));
  if(animate&&!reducedMotion.matches){
-  stopExplore();returningToWelcome=!started;panel.classList.remove('hidden');conversation.classList.remove('hidden');
-  // Both views occupy the same fixed slot; only opacity changes.
-  const options={duration:320,easing:'ease-in-out',fill:'forwards'};
-  const animations=[panel.animate([{opacity:started?1:0},{opacity:started?0:1}],options),conversation.animate([{opacity:started?0:1},{opacity:started?1:0}],options)];
-  welcomeAnimations=animations;
-  Promise.all(animations.map(animation=>animation.finished)).then(()=>{
-   if(version!==stageTransitionVersion)return;
-   panel.classList.toggle('hidden',started);conversation.classList.toggle('hidden',!started);
-   if(!started)conversation.replaceChildren();returningToWelcome=false;
-   animations.forEach(animation=>animation.cancel());welcomeAnimations=[];
-  }).catch(()=>{});
- }else{
-  panel.classList.toggle('hidden',started);conversation.classList.toggle('hidden',!started);
-  if(!started)conversation.replaceChildren();
- }
+  void sweepChatView(started,panel,conversation,curtain,version);
+ }else showChatView(started,panel,conversation);
 }
 function uniqueRecommendations(items){const seen=new Set();return items.filter(item=>{const key=item.url||item.id;if(seen.has(key))return false;seen.add(key);return true})}
 function attachRecommendations(el,items,demo){
@@ -187,7 +230,7 @@ async function deleteSession(id,row){
   closeWatch({immediate:true,restoreFocus:false});
   const draft=pendingMessage||$('#message').value;cancelPendingTurn();failedTurn=null;requestController?.abort();requestController=null;pendingMessage='';busy=false;$('#send').disabled=false;
   activeSession=null;history=[];recommendationTurns=[];videos=freshVideos();resultDemo=true;$('#message').value=draft;
-  persist('activeSession',null);setChatStarted(false,true);updateResultHeading();render();
+  persist('activeSession',null);setChatStarted(false,true);render();
  }
  renderSessions();stashSpace();
  if(!reducedMotion.matches){
@@ -195,11 +238,6 @@ async function deleteSession(id,row){
  }
  if(keyboardFocus){const next=$('#history-list [data-delete-session]')||$('#history-new');next.focus({preventScroll:true})}
  toast('历史对话已删除');
-}
-function updateResultHeading(){
- $('#result-title').textContent='为你的好奇心准备';
- $('#result-subtitle').textContent='看看推荐结果会如何呈现，或开始一段新的对话';
- $('.pill').textContent=`示例内容 · ${freshVideos().length} 条`;
 }
 function saveSession(){
  const existing=sessions.find(s=>s.id===activeSession);
@@ -215,7 +253,7 @@ function restoreSession(id){
  closeWatch({immediate:true,restoreFocus:false});
  activeSession=id;history=[...session.history];recommendationTurns=session.recommendationTurns||[];resultDemo=session.demo;videos=restoreVideoSelection(session.videos,resultDemo);
  setChatStarted(true);restoreConversation();$('#message').value='';
- persist('activeSession',id);updateResultHeading();render();renderSessions();navigate('discover');
+ persist('activeSession',id);render();renderSessions();navigate('discover');
 }
 $('#history-list').onclick=e=>{const remove=e.target.closest('[data-delete-session]');if(remove){deleteSession(remove.dataset.deleteSession,remove.closest('.history-row'));return}const item=e.target.closest('[data-session]');if(item)restoreSession(item.dataset.session)};
 
@@ -230,9 +268,10 @@ function coverMarkup(v){
 function card(v){const id=escapeHTML(v.id);return `<article class="card ${v.url?'video-card':''}">${coverMarkup(v)}<div class="card-body"><h3>${escapeHTML(v.title)}</h3><div class="author">${escapeHTML(v.author)}${v.url?'':' · 示例视频元数据'}</div><div class="card-tags">${[v.level,v.style].filter(Boolean).map(t=>`<span>${escapeHTML(t)}</span>`).join('')}</div><div class="reason"><strong>✦ 推荐理由</strong><br>${escapeHTML(v.reason||'根据当前需求选择的视频。')}</div><div class="card-actions"><button data-action="detail" data-id="${id}">查看详情 ↗</button><button data-action="save" data-id="${id}" class="${saved[v.id]?'selected':''}">${saved[v.id]?'★ 已收藏':'☆ 收藏'}</button><button data-action="like" data-id="${id}" class="${feedback[v.id]==='like'?'selected':''}" aria-label="喜欢这条推荐">♡</button><button data-action="dislike" data-id="${id}" class="${feedback[v.id]==='dislike'?'selected':''}" aria-label="不感兴趣">−</button></div></div></article>`}
 function compactCard(v){
  const id=escapeHTML(v.id);
- return `<article class="card compact-card ${v.url?'video-card':''}">${coverMarkup(v)}<div class="card-body"><h3 title="${escapeHTML(v.title)}">${escapeHTML(v.title)}</h3><div class="card-actions"><button data-action="detail" data-id="${id}">查看详情 ↗</button><button data-action="save" data-id="${id}" class="${saved[v.id]?'selected':''}" aria-label="${saved[v.id]?'取消收藏':'收藏'} ${escapeHTML(v.title)}">${saved[v.id]?'★ 已收藏':'☆ 收藏'}</button></div></div></article>`;
+ const editors=mode==='zmq'&&v.url?`<button type="button" data-action="tags" data-id="${id}">标签</button><button type="button" data-action="note" data-id="${id}">笔记</button>`:'';
+ return `<article class="card compact-card ${v.url?'video-card':''}">${coverMarkup(v)}<div class="card-body"><h3 title="${escapeHTML(v.title)}">${escapeHTML(v.title)}</h3><div class="card-actions"><button data-action="detail" data-id="${id}">查看详情 ↗</button>${editors}<button data-action="save" data-id="${id}" class="${saved[v.id]?'selected':''}" aria-label="${saved[v.id]?'取消收藏':'收藏'} ${escapeHTML(v.title)}">${saved[v.id]?'★ 已收藏':'☆ 收藏'}</button></div></div></article>`;
 }
-function render(){ renderSessionRecommendations();document.querySelectorAll('.bubble-results').forEach(el=>{renderShelf(el,el.parentElement._videos)}); $('#detail [data-action=like]')?.classList.toggle('selected',feedback[$('#detail [data-action=like]').dataset.id]==='like');$('#detail [data-action=dislike]')?.classList.toggle('selected',feedback[$('#detail [data-action=dislike]').dataset.id]==='dislike'); renderShelf($('#video-grid'),freshVideos());window.videoCatalog?.rerender();renderTags();hydrateCovers($('#library-grid'));syncStageSize()}
+function render(){ renderSessionRecommendations();document.querySelectorAll('.bubble-results').forEach(el=>{renderShelf(el,el.parentElement._videos)}); $('#detail [data-action=like]')?.classList.toggle('selected',feedback[$('#detail [data-action=like]').dataset.id]==='like');$('#detail [data-action=dislike]')?.classList.toggle('selected',feedback[$('#detail [data-action=dislike]').dataset.id]==='dislike');window.videoCatalog?.rerender();renderTags();hydrateCovers($('#library-grid'));syncStageSize()}
 function updateNavigation(){
  for(const button of document.querySelectorAll('.topbar-nav .nav')){
   const active=button.dataset.page===page;
@@ -292,14 +331,14 @@ $('#chat-form').onsubmit=async e=>{
   if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'请求失败，请检查输入后重试');
   const previousHeight=loading.getBoundingClientRect().height;loading.classList.remove('thinking');loading.textContent=data.message;history.push({role:'user',content:message},{role:'assistant',content:data.message});videos=data.videos;resultDemo=Boolean(data.demo);recommendationTurns.push({messageIndex:history.length-1,videos:[...videos],demo:resultDemo,requestId:data.request_id});loading.dataset.messageIndex=history.length-1;attachRecommendations(loading,videos,resultDemo);
   const session=sessions.find(s=>s.id===activeSession);if(session)session.trait_proposals=[...(session.trait_proposals||[]),...(data.trait_proposals||[])];
-  attachTraitProposals(loading,session?.trait_proposals||data.trait_proposals||[]);failedTurn=null;updateResultHeading();saveSession();render();stashSpace();animateReply(loading,previousHeight);
+  attachTraitProposals(loading,session?.trait_proposals||data.trait_proposals||[]);failedTurn=null;saveSession();render();stashSpace();animateReply(loading,previousHeight);
  }catch(err){if(origin===spaceId&&!controller.signal.aborted){const previousHeight=loading.getBoundingClientRect().height;loading.classList.remove('thinking');loading.classList.add('error');loading.textContent=err.message;animateReply(loading,previousHeight);$('#message').value=message}}
  finally{if(requestController===controller){busy=false;pendingMessage='';requestController=null;pendingTurn=null;$('#send').disabled=false;syncPreparationEvents(true)}}
 };
 $('#message').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#chat-form').requestSubmit()}};
 document.querySelectorAll('[data-prompt]').forEach(el=>el.onclick=()=>{$('#message').value=el.dataset.prompt;$('#message').focus()});
 $('#personalized').onchange=()=>persist('personalized',$('#personalized').checked);
-function newConversation(){if(busy){toast('请等待当前推荐完成');return}closeWatch({immediate:true,restoreFocus:false});history=[];recommendationTurns=[];activeSession=null;failedTurn=null;persist('activeSession',null);videos=freshVideos();resultDemo=true;setChatStarted(false,chatStarted);$('#message').value='';updateResultHeading();render();renderSessions();navigate('discover');toast('已开始新对话')}
+function newConversation(){if(busy){toast('请等待当前推荐完成');return}closeWatch({immediate:true,restoreFocus:false});history=[];recommendationTurns=[];activeSession=null;failedTurn=null;persist('activeSession',null);videos=freshVideos();resultDemo=true;setChatStarted(false,chatStarted);$('#message').value='';render();renderSessions();navigate('discover')}
 $('#history-new').onclick=newConversation;
 $('#tag-form').onsubmit=async e=>{
  e.preventDefault();const text=$('#tag-input').value.trim();if(!text)return;
@@ -312,7 +351,7 @@ $('#tags').onclick=async e=>{
  const button=e.target.closest('[data-trait]');if(!button)return;const origin=spaceId;button.disabled=true;
  try{await stateAPI(origin,'/traits/'+button.dataset.trait,{method:'DELETE'});if(origin!==spaceId)return;spaceTraits=spaceTraits.filter(t=>t.id!==button.dataset.trait);tags=spaceTraits.map(t=>t.text);persist('traits',spaceTraits);persist('tags',tags);render()}catch(error){button.disabled=false;toast(error.message)}
 };
-document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;const v=b.closest('.session-recommendation')?._video||b.closest('.bubble')?._videos?.find(v=>v.id===b.dataset.id)||b.closest('#detail')?._video||videos.find(v=>v.id===b.dataset.id)||saved[b.dataset.id]||window.videoCatalog?.find(b.dataset.id)||localCacheVideos.get(b.dataset.id)||freshVideos().find(v=>v.id===b.dataset.id);if(!v)return;const action=b.dataset.action;if(action==='save'){if(saved[v.id]){delete saved[v.id];toast('已取消收藏')}else{saved[v.id]=v;toast('已加入我的资料库')}persist('saved',saved);if(v.local)stateAPI(spaceId,'/local-videos/'+encodeURIComponent(v.id),{method:'PATCH',body:JSON.stringify({pinned:Boolean(saved[v.id])})}).catch(error=>toast(error.message));render()}else if(action==='like'||action==='dislike'){feedback[v.id]=feedback[v.id]===action?null:action;persist('feedback',feedback);render();toast('反馈已保存在本地，后端接入后可用于画像更新')}else if(action==='detail'){showDetail(v)}else if(action==='watch'){startWatch(v,b)}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;const v=b.closest('.session-recommendation')?._video||b.closest('.bubble')?._videos?.find(v=>v.id===b.dataset.id)||b.closest('#detail')?._video||videos.find(v=>v.id===b.dataset.id)||window.videoCatalog?.find(b.dataset.id)||saved[b.dataset.id]||localCacheVideos.get(b.dataset.id)||freshVideos().find(v=>v.id===b.dataset.id);if(!v)return;const action=b.dataset.action;if(action==='save'){if(saved[v.id]){delete saved[v.id];toast('已取消收藏')}else{saved[v.id]=v;toast('已加入我的资料库')}persist('saved',saved);window.videoCatalog?.refreshSaved();if(v.local)stateAPI(spaceId,'/local-videos/'+encodeURIComponent(v.id),{method:'PATCH',body:JSON.stringify({pinned:Boolean(saved[v.id])})}).catch(error=>toast(error.message));render()}else if(action==='like'||action==='dislike'){feedback[v.id]=feedback[v.id]===action?null:action;persist('feedback',feedback);render();toast('反馈已保存在本地，后端接入后可用于画像更新')}else if(action==='tags'){window.videoCatalog?.editRecommendationTags(v)}else if(action==='note'){window.videoNotes?.open(v)}else if(action==='detail'){showDetail(v)}else if(action==='watch'){startWatch(v,b)}});
 function videoDestination(v){try{const url=new URL(v.url);if(['https:','http:'].includes(url.protocol))return url.href}catch{}return 'https://search.bilibili.com/all?keyword='+encodeURIComponent(v.title)}
 function showDetail(v){$('#detail')._video=v;$('#detail-content').innerHTML=`<span class="eyebrow">VIDEO DETAILS</span><h2 style="margin-top:20px">${escapeHTML(v.title)}</h2>${v.url?`<button type="button" class="primary" data-action="watch" data-id="${escapeHTML(v.id)}">在这里播放 ▶</button>`:''}<p>${escapeHTML(v.summary)}</p><p>${escapeHTML(v.author)}${v.minutes?' · '+escapeHTML(v.minutes)+' 分钟':''}${v.level?' · '+escapeHTML(v.level):''}</p><div class="card-tags"><span>${escapeHTML(v.category)}</span><span>${escapeHTML(v.style)}</span></div><p class="detail-reason">✦ 推荐理由<br>${escapeHTML(v.reason||'示例推荐：探索 AI 与工程实践，找到下一步学习方向。')}</p><div class="card-actions detail-feedback"><button data-action="like" data-id="${escapeHTML(v.id)}" class="${feedback[v.id]==='like'?'selected':''}">♡ 喜欢</button><button data-action="dislike" data-id="${escapeHTML(v.id)}" class="${feedback[v.id]==='dislike'?'selected':''}">− 不感兴趣</button></div><br><a class="external" target="_blank" rel="noopener noreferrer" href="${escapeHTML(videoDestination(v))}">${v.url?'打开原视频 ↗':'在 Bilibili 搜索此主题 ↗'}</a><p style="font-size:10px">${v.url?'来自网络搜索，内容与可用性以来源平台为准。':'当前为虚构示例元数据，搜索链接不代表已核验的视频来源。'}</p>`;$('#detail').showModal()}
 $('#close-detail').onclick=()=>$('#detail').close();$('#detail').onclick=e=>{if(e.target===$('#detail')){const r=$('#detail').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('#detail').close()}};
@@ -333,10 +372,10 @@ function updateSpaceIdentity(){
  }[spaceId];
  document.querySelectorAll('[data-prompt]').forEach((el,i)=>{el.textContent=prompts[i][0];el.dataset.prompt=prompts[i][1]});
  $('#message').placeholder='想看点什么？试试「'+prompts[0][1]+'」';
- renderSpaceMenu();
+ renderSpaceMenu();renderWelcomeArt();
 }
 function stashSpace(){
- persist('view',{history,videos,recommendationTurns,activeSession,resultDemo,chatStarted,page,draft:pendingMessage||$('#message').value,tagDraft:$('#tag-input').value,scrollY:window.scrollY,trackScroll:$('#video-grid').scrollLeft});
+ persist('view',{history,videos,recommendationTurns,activeSession,resultDemo,chatStarted,page,draft:pendingMessage||$('#message').value,tagDraft:$('#tag-input').value,scrollY:window.scrollY});
 }
 function loadSpace(){
  const space=SPACES.find(s=>s.id===spaceId);
@@ -349,15 +388,14 @@ function loadSpace(){
  setChatStarted(view?.chatStarted??history.length>0);restoreConversation();
  document.querySelectorAll('.page').forEach(el=>el.classList.toggle('hidden',el.id!==page));
  updateNavigation();
- updateSpaceIdentity();window.videoCatalog?.setSpace();window.watchHistory?.setSpace();window.videoNotes?.setSpace();updateResultHeading();render();renderSessions();refreshServiceStatus();
- setShelfPosition($('#video-grid'),view?.trackScroll||0);
+ updateSpaceIdentity();window.videoCatalog?.setSpace();window.watchHistory?.setSpace();window.videoNotes?.setSpace();render();renderSessions();refreshServiceStatus();
  return view?.scrollY||0;
 }
 async function switchSpace(target){
  if(target===spaceId||spaceTransition)return;
  if(!ready){toast('页面还未加载完成，请刷新后重试');return;}
  if(window.videoNotes&&!window.videoNotes.canLeave())return;
- closeWatch({immediate:true,restoreFocus:false});spaceTransition=true;setSpaceMenu(false);stopExplore();stashSpace();
+ closeWatch({immediate:true,restoreFocus:false});spaceTransition=true;setSpaceMenu(false);stashSpace();
  const remote=mode==='zmq'?fetchRemoteSpace(target).then(data=>({data}),error=>({error})):null;cancelPendingTurn();failedTurn=null;
  requestController?.abort();requestController=null;pendingMessage='';busy=false;$('#send').disabled=false;
  $('#detail').close();++navigationVersion;
@@ -370,8 +408,6 @@ async function switchSpace(target){
    exit=main.animate([{opacity:1,transform:'translateY(0)'},{opacity:0,transform:`translateY(${-direction*46}px)`}],{duration:180,easing:'ease-in',fill:'forwards'});
    try{await exit.finished}catch{}
   }
-  // Save the outgoing strip's final phase; the loop continues throughout the transition.
-  const outgoingView=readSpace('view',{});outgoingView.trackScroll=loopShelves.get($('#video-grid'))?.position??$('#video-grid').scrollLeft;persist('view',outgoingView);
   if(remote){const result=await remote;if(result.error)throw result.error;cacheRemoteSpace(target,result.data)}
   spaceId=target;try{localStorage.setItem('vivideo.currentSpace',JSON.stringify(spaceId))}catch{}
   const scrollY=loadSpace();window.scrollTo({top:scrollY,behavior:'instant'});
@@ -409,7 +445,7 @@ async function init(){
  try{
   const [health,learning,roaming]=await Promise.all([fetch('/api/health'),fetch('/api/videos?space_id=learning'),fetch('/api/videos?space_id=roaming')]);if(!health.ok||!learning.ok||!roaming.ok)throw Error('加载失败');
   const h=await health.json();mode=h.mode;$('#local-library').hidden=mode!=='zmq';refreshServiceStatus();
-  if(mode==='zmq'){const states=await Promise.all(SPACES.map(async space=>({space:space.id,data:await fetchRemoteSpace(space.id)})));states.forEach(state=>cacheRemoteSpace(state.space,state.data));$('.history-local').textContent='保存在当前空间';$('.profile-panel>p').textContent='来源：你的确认和手动编辑 · 保存在当前空间';$('.profile-info').textContent='已确认偏好仅在开启「结合我的长期偏好」时供模型参考。你可以随时删除。';$('.settings-mode').textContent='选择的模型用于当前空间的新请求。'}
+  if(mode==='zmq'){const states=await Promise.all(SPACES.map(async space=>({space:space.id,data:await fetchRemoteSpace(space.id)})));states.forEach(state=>cacheRemoteSpace(state.space,state.data));$('.profile-panel>p').textContent='来源：你的确认和手动编辑 · 保存在当前空间';$('.profile-info').textContent='已确认偏好仅在开启「结合我的长期偏好」时供模型参考。你可以随时删除。';$('.settings-mode').textContent='选择的模型用于当前空间的新请求。'}
   initialVideos={learning:(await learning.json()).videos,roaming:(await roaming.json()).videos};const scrollY=loadSpace();ready=true;window.scrollTo({top:scrollY,behavior:'instant'});
  }catch{toast('服务加载失败，请刷新重试')}
 }
@@ -421,7 +457,7 @@ function renderShelf(shelf,items){
  const stationary=items.length<=3;
  shelf.classList.toggle('static-shelf',stationary);shelf.style.setProperty('--shelf-count',items.length);
  shelf.tabIndex=stationary?-1:0;shelf.setAttribute('aria-label',stationary?'视频推荐列表':'视频推荐，左右方向键滚动');
- const controls=shelf.id==='video-grid'?[$('#carousel-prev'),$('#carousel-next')]:[...shelf.previousElementSibling?.querySelectorAll('[data-shelf-scroll]')||[]];
+ const controls=[...shelf.previousElementSibling?.querySelectorAll('[data-shelf-scroll]')||[]];
  controls.forEach(button=>button.hidden=stationary);
  const previous=loopShelves.get(shelf);const signature=items.map(item=>item.id).join('|');const reusable=previous?.spaceId===spaceId&&previous?.signature===signature;const phase=reusable&&previous.period?previous.position/previous.period:0;
  shelf._shelfItems=[...items];shelf.innerHTML=items.map(compactCard).join('');
@@ -448,12 +484,6 @@ function renderShelf(shelf,items){
  }
  hydrateCovers(shelf);startShelfLoop();
 }
-function setShelfPosition(shelf,position){
- if(shelf.classList.contains('static-shelf')){shelf.scrollLeft=0;return}
- const state=loopShelves.get(shelf);const offset=Number.isFinite(position)?position:0;
- if(state){state.position=state.period?((offset%state.period)+state.period)%state.period:offset;shelf.scrollLeft=state.position}
- else shelf.scrollLeft=offset;
-}
 function startShelfLoop(){if(!loopFrame&&!document.hidden&&!reducedMotion.matches&&loopShelves.size)loopFrame=requestAnimationFrame(shelfLoopTick)}
 function shelfLoopTick(time){
  loopFrame=0;const delta=lastLoopTime?Math.min(time-lastLoopTime,50):0;lastLoopTime=time;
@@ -469,18 +499,6 @@ function refreshShelfLoops(){for(const shelf of [...loopShelves.keys()]){if(shel
 window.addEventListener('resize',refreshShelfLoops);
 reducedMotion.addEventListener('change',()=>{cancelAnimationFrame(loopFrame);loopFrame=0;lastLoopTime=0;refreshShelfLoops()});
 document.addEventListener('visibilitychange',()=>{cancelAnimationFrame(loopFrame);loopFrame=0;lastLoopTime=0;startShelfLoop()});
-const track=$('#video-grid');let pointerX=null, scrollFrame=0, previousFrame=0;
-function clearCardFocus(){track.querySelectorAll('.card').forEach(c=>{c.style.removeProperty('--focus');c.style.removeProperty('--lift')})}
-function stopExplore(){pointerX=null;cancelAnimationFrame(scrollFrame);scrollFrame=0;previousFrame=0;clearCardFocus()}
-function exploreFrame(time){
- if(pointerX===null||page!=='discover'||document.hidden){stopExplore();return}
- // Hover keeps the shelf still while the pointer controls card focus.
- track.querySelectorAll('.card').forEach(c=>{const b=c.getBoundingClientRect();const focus=Math.max(0,1-Math.abs(pointerX-(b.left+b.width/2))/(b.width*.85));c.style.setProperty('--focus',focus.toFixed(3));c.style.setProperty('--lift',`${(-focus*7).toFixed(2)}px`)});
- scrollFrame=requestAnimationFrame(exploreFrame);
-}
-track.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse'||reducedMotion.matches)return;pointerX=e.clientX;if(!scrollFrame)scrollFrame=requestAnimationFrame(exploreFrame)});
-track.addEventListener('pointerleave',stopExplore);track.addEventListener('pointerdown',stopExplore);
-window.addEventListener('blur',stopExplore);document.addEventListener('visibilitychange',()=>{if(document.hidden)stopExplore()});
 function scrollShelf(shelf,direction){
  if(shelf.classList.contains('static-shelf'))return;
  const state=loopShelves.get(shelf);if(state)state.manualUntil=performance.now()+2000;
@@ -488,10 +506,40 @@ function scrollShelf(shelf,direction){
  if(state?.period&&direction<0&&shelf.scrollLeft<step)shelf.scrollLeft+=state.period;
  shelf.scrollBy({left:direction*step,behavior:reducedMotion.matches?'instant':'smooth'});
 }
-function scrollCards(direction){stopExplore();scrollShelf(track,direction)}
 document.addEventListener('click',e=>{const button=e.target.closest('[data-shelf-scroll]');if(button){const shelf=button.closest('.bubble').querySelector('.bubble-results');scrollShelf(shelf,Number(button.dataset.shelfScroll))}});
-$('#carousel-prev').onclick=()=>scrollCards(-1);$('#carousel-next').onclick=()=>scrollCards(1);
-track.addEventListener('keydown',e=>{if(e.target===track&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();scrollCards(e.key==='ArrowLeft'?-1:1)}});
+
+const ART_ICONS={
+ book:'<path d="M12 5v15M3 4c3-1 6-1 9 1 3-2 6-2 9-1v15c-3-1-6-1-9 1-3-2-6-2-9-1Z"/>',
+ code:'<path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18"/>',
+ bulb:'<path d="M9 18h6m-6 3h6M8 14a7 7 0 1 1 8 0l-1 2H9Z"/>',
+ cap:'<path d="m2 9 10-5 10 5-10 5Zm4 3v6c4 3 8 3 12 0v-6m4-3v8"/>',
+ flask:'<path d="M9 3h6m-5 0v7l-6 9c-1 2 0 3 2 3h12c2 0 3-1 2-3l-6-9V3M7 16h10"/>',
+ pencil:'<path d="m4 16-1 5 5-1L21 7l-4-4Zm10-10 4 4"/>',
+ compass:'<circle cx="12" cy="12" r="9"/><path d="m16 8-3 5-5 3 3-5Z"/>',
+ mountain:'<path d="m2 20 8-15 5 9 3-5 5 11Zm5-9 3 2 2-1"/>',
+ planet:'<circle cx="12" cy="12" r="7"/><ellipse cx="12" cy="12" rx="12" ry="4" transform="rotate(-30 12 12)"/>',
+ map:'<path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2Zm6-2v16m6-14v16"/>',
+ wave:'<path d="M2 7c3-5 5 5 10 0s7 5 10 0M2 12c3-5 5 5 10 0s7 5 10 0M2 17c3-5 5 5 10 0s7 5 10 0"/>',
+ camera:'<rect x="2" y="6" width="20" height="15" rx="3"/><path d="m7 6 2-3h6l2 3"/><circle cx="12" cy="13" r="4"/>'
+};
+function renderWelcomeArt(){
+ const art=$('#welcome-space-art');
+ if(art.dataset.space===spaceId)return;
+ art.dataset.space=spaceId;
+ const icons=spaceId==='learning'?['book','code','bulb','cap','flask','pencil']:['compass','mountain','planet','map','wave','camera'];
+ const group=offset=>{
+  const sequence=icons.slice(offset).concat(icons.slice(0,offset));
+  const tiles=sequence.map(name=>`<span class="art-tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${ART_ICONS[name]}</svg></span>`).join('');
+  return `<div class="icon-group">${tiles.repeat(4)}</div>`;
+ };
+ for(const side of art.querySelectorAll('.welcome-art-side')){
+  const offsets=side.classList.contains('welcome-art-right')?[2,5]:[0,3];
+  side.innerHTML=offsets.map(offset=>{
+   const tiles=group(offset);
+   return `<div class="icon-lane"><div class="icon-belt">${tiles}${tiles}</div></div>`;
+  }).join('');
+ }
+}
 
 let modelConfigs=[],selectedModelId=null,editingModelId=null,settingsSpaceId=null,settingsBusy=false;
 function resetKeyVisibility(){ $('#api-key').type='password';$('#toggle-api-key').textContent='显示';$('#toggle-api-key').setAttribute('aria-pressed','false');$('#toggle-api-key').setAttribute('aria-label','显示 API Key') }
@@ -726,13 +774,11 @@ async function startWatch(video,trigger){
  const watch={id:crypto.randomUUID(),video,space:origin,session:activeSession,trigger,counter:new VivideoWatchAccumulator(),
   tracking:false,inView:false,lastReported:0,reporting:false,abort:new AbortController()};activeWatch=watch;
  const region=$('#watch-region'),panel=$('#watch-player');
- const composerHeight=$('.composer-wrap').getBoundingClientRect().height;
  $('#detail').close();$('#watch-title').textContent=video.title;$('#watch-provider').textContent='';$('#watch-note').textContent='';
  $('#watch-source').href=videoDestination(video);$('#watch-mount').replaceChildren();$('#watch-loading').textContent='正在加载播放器…';$('#watch-loading').hidden=false;
  panel.hidden=false;panel.inert=false;$('.conversation-stage').inert=true;$('.composer-wrap').inert=true;
  // Keep the whole conversation/composer rectangle fixed while only its inner layout changes.
  panel.getBoundingClientRect();region.classList.add('watching');
- if(!reducedMotion.matches)$('#watch-player .watch-input').animate([{height:composerHeight+'px'},{height:'46px'}],{duration:360,easing:'cubic-bezier(.2,.7,.2,1)'});
  $('#close-watch').focus({preventScroll:true});
  watch.observer=new IntersectionObserver(entries=>{const visible=entries[0].intersectionRatio>=.5;if(watch.inView!==visible)watch.counter.reset();watch.inView=visible;if(!visible)reportWatch(watch,true)},{threshold:[0,.5,1]});watch.observer.observe($('.watch-screen'));
  try{

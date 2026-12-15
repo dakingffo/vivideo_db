@@ -1,4 +1,5 @@
 """Space-local tags and the video catalog, backed by the existing SQLite database."""
+import json
 import sqlite3
 from time import time_ns
 from uuid import uuid4
@@ -127,15 +128,27 @@ def _tags_for_videos(db, video_ids):
     return tags
 
 
+def _require_visible_video(db, video_id):
+    if not db.execute(
+        f'SELECT 1 {_VIDEO_SOURCE} WHERE v.id = ? AND {_VISIBLE}', (video_id,)
+    ).fetchone():
+        raise StateError('视频不在当前空间中或缓存已清理', 404)
+
+
+def get_video_tags(space, video_id):
+    with database(space) as db:
+        ensure_schema(db)
+        db.execute('BEGIN')
+        _require_visible_video(db, video_id)
+        return {'video_id': video_id, 'tags': _tags_for_videos(db, [video_id])[video_id]}
+
+
 def replace_video_tags(space, video_id, tag_ids):
     tag_ids = list(dict.fromkeys(tag_ids))
     with database(space) as db:
         ensure_schema(db)
         db.execute('BEGIN IMMEDIATE')
-        if not db.execute(
-            f'SELECT 1 {_VIDEO_SOURCE} WHERE v.id = ? AND {_VISIBLE}', (video_id,)
-        ).fetchone():
-            raise StateError('视频不在当前空间中或缓存已清理', 404)
+        _require_visible_video(db, video_id)
         _require_tags(db, tag_ids)
         db.execute('DELETE FROM catalog_video_tags WHERE video_id = ?', (video_id,))
         if tag_ids:
@@ -168,9 +181,16 @@ def _catalog_filter(q, tag_ids, tag_mode, untagged, cache_state):
 
 
 def query_catalog(space, *, q='', tag_ids=(), tag_mode='all', untagged=False,
-                  cache_state=None, limit=20, offset=0):
+                  cache_state=None, availability=None, video_ids=None, limit=20, offset=0):
     tag_ids = list(dict.fromkeys(tag_ids))
     where, args = _catalog_filter(q, tag_ids, tag_mode, untagged, cache_state)
+    if availability == 'ready':
+        where += f" AND {_CACHE_STATE} = 'ready'"
+    elif availability == 'unready':
+        where += f" AND {_CACHE_STATE} <> 'ready'"
+    if video_ids is not None:
+        where += ' AND v.id IN (SELECT value FROM json_each(?))'
+        args.append(json.dumps(video_ids))
     with database(space) as db:
         ensure_schema(db)
         db.execute('BEGIN')

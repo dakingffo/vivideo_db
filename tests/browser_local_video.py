@@ -96,6 +96,29 @@ async def main():
                             rail=page.locator('#session-recommendations-list')
                             await rail.locator('.session-recommendation').wait_for()
                             assert '机器学习 Python 实践' in await rail.inner_text()
+                            recommendation_card=page.locator('#conversation .compact-card:not([data-loop-copy])').first
+                            actions=await recommendation_card.locator('.card-actions button').evaluate_all('(buttons)=>buttons.map(button=>button.dataset.action)')
+                            assert actions==['detail','tags','note','save']
+                            tag_api='/api/spaces/learning/video-tags'
+                            new_tag=(await client.post(tag_api,json={'name':'课程标签'})).json()
+                            await recommendation_card.locator('[data-action=tags]').click()
+                            await page.locator('#video-tag-choices input').check()
+                            await page.locator('#save-video-tags').click()
+                            await page.wait_for_selector('#video-dialog',state='hidden')
+                            await recommendation_card.locator('[data-action=tags]').click()
+                            assert await page.locator('#video-tag-choices input').is_checked()
+                            await page.locator('#cancel-video-action').click()
+                            await recommendation_card.locator('[data-action=note]').click()
+                            await page.locator('#video-notes-name').fill('课堂笔记')
+                            await page.locator('#video-notes-content').fill('从推荐卡片保存')
+                            await page.locator('#save-video-note').click()
+                            await page.wait_for_function('document.querySelector("#video-notes-status").textContent.includes("版本 1")')
+                            await page.locator('#close-video-notes').click()
+                            video_id=await recommendation_card.locator('[data-action=note]').get_attribute('data-id')
+                            tag_data=(await client.get(f'/api/spaces/learning/video-catalog/{video_id}/tags')).json()
+                            assert [tag['id'] for tag in tag_data['tags']]==[new_tag['id']]
+                            note_data=(await client.get('/api/spaces/learning/notes',params={'video_id':video_id})).json()
+                            assert note_data['items'][0]['title']=='课堂笔记'
                             await page.locator('#message').fill('播放后应保留的草稿')
                             await rail.locator('[data-action=watch]').click();await page.wait_for_selector('#watch-mount video')
                             await page.wait_for_function('document.querySelector("#watch-mount video").currentTime>2.5')

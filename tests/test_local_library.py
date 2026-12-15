@@ -138,12 +138,24 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(library.plan_context('learning',self.sid)['status'],'prepared')
         self.assertEqual(library.cache_status('roaming')['jobs'],[])
 
+    def test_new_session_reuses_ready_gpu_cache_before_network_search(self):
+        cached = self.ready(title='GPU 架构：从零了解计算单元')
+        self.ready(URL2, title='威尼斯散步')
+        first = self.complete('我想了解 GPU', {'topic': 'GPU 基础', 'queries': ['GPU 并行计算入门教程']})
+        self.assertEqual(first['videos'], [])
+        self.assertEqual(first['preparation']['phase'], 'clarifying')
+        self.assertEqual([item['video_id'] for item in first['preparation']['candidates']], [cached])
+
+        second = self.complete('想了解并行架构', {'topic': 'GPU 基础', 'queries': ['GPU 并行架构入门 10 分钟']})
+        self.assertEqual([item['video_id'] for item in second['preparation']['candidates']], [cached])
+        job = library.claim_job('learning', 'cache-first')
+        self.assertEqual(job['kind'], 'recommend')
+        self.assertEqual(job['target'], second['preparation']['id'])
+
     def test_cleanup_removes_row_from_cache_and_candidate_lists(self):
         vid=self.ready()
-        self.complete(draft={'topic':'机器学习','queries':['机器学习']})
-        with storage.database('learning') as db:
-            plan=library.latest_plan(db,self.sid)
-            db.execute('INSERT INTO plan_candidates VALUES (?,?)',(plan['id'],vid))
+        result=self.complete(draft={'topic':'机器学习','queries':['机器学习']})
+        self.assertEqual([item['video_id'] for item in result['preparation']['candidates']], [vid])
         result=self.client.delete('/api/spaces/learning/local-videos/'+vid)
         self.assertEqual(result.status_code,204)
         self.assertEqual(library.cache_status('learning')['assets'],[])

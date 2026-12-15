@@ -92,7 +92,7 @@ async def run_agent(space,sid,message,personalized=True,rid=None):
 - 用户首次提出某领域时，调用 prepare_domain_videos，提出 1～2 个方向/基础/时长的澄清问题，首轮不要推荐视频。后台服务负责搜索与下载，你不能声称已经缓存完毕。
 - 背景 local_video_preparation.phase=clarifying 时，这轮是用户回答：调用 prepare_domain_videos 细化搜索词（new_topic=False），并调用 query_local_videos 检查现有缓存和候选。
 - 用户明显换领域时，用 new_topic=True 提交新计划并再次澄清；不要把旧领域候选当作新领域推荐。
-- 优先推荐匹配且 cache_state=ready 的本地视频。也可选择匹配的待准备候选；它们验证就绪后才会自动显示。不要为了凑数推荐无关缓存。
+- 优先推荐匹配且 cache_state=ready 的本地视频。长查询没有命中时，再用主题短词查询，例如 GPU。也可选择匹配的待准备候选；它们验证就绪后才会自动显示。不要为了凑数推荐无关缓存。
 - 没有匹配候选就明确告知仍在准备，不能谎称即时可看。get_preparation_status 可以查询进展；普通闲聊无需预取。
 ''' if library.enabled() else ''
     messages=[{'role':'system','content':SYSTEM+local_prompt},
@@ -201,7 +201,7 @@ async def select_cached_videos(space, plan_id):
     with storage.database(space) as db:
         plan=db.execute("SELECT p.* FROM preparations p JOIN sessions s ON s.id=p.session_id WHERE p.id=? AND p.phase='recommending' AND p.status!='superseded' AND s.deleted=0",(plan_id,)).fetchone()
         if not plan or db.execute('SELECT 1 FROM pending_recommendations WHERE plan_id=?',(plan_id,)).fetchone():return
-        rows=db.execute("SELECT a.*,v.url FROM plan_candidates c JOIN media_assets a ON a.video_id=c.video_id JOIN videos v ON v.id=a.video_id WHERE c.plan_id=? AND a.state='ready' LIMIT 10",(plan_id,)).fetchall()
+        rows=db.execute("SELECT a.*,v.url FROM plan_candidates c JOIN media_assets a ON a.video_id=c.video_id JOIN videos v ON v.id=a.video_id WHERE c.plan_id=? AND a.state='ready' ORDER BY c.rowid LIMIT 10",(plan_id,)).fetchall()
         candidates=[library.video_public(r,space) for r in rows]
         if not candidates:return
         request=db.execute("SELECT message FROM requests WHERE id=? AND status='complete'",(plan['request_id'],)).fetchone()

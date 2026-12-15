@@ -1,4 +1,6 @@
 """History integration regressions against isolated space databases."""
+import csv
+import io
 import os
 import tempfile
 import unittest
@@ -50,6 +52,22 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(data['total'], 2)
         self.assertIn('event_id', data['items'][0]); self.assertIn('url', data['items'][0])
         self.assertEqual(self.get('watch-history', from_ms=self.t+60000, to_ms=self.t+3600000).json()['total'], 1)
+
+    def test_csv_exports_all_matches_with_spreadsheet_safe_titles(self):
+        with storage.database('learning') as db:
+            db.execute("UPDATE media_assets SET title=? WHERE video_id='a'", ('=测试, "标题"',))
+            db.executemany('INSERT INTO watch_events VALUES (?,?,?,?,?,?,?)', [
+                (str(uuid4()), 'a', None, 120, 100, self.t + 120000, self.t + 120000)
+                for _ in range(21)
+            ])
+        response = self.get('watch-history.csv', q='测试', to_ms=self.t + 3600000)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('attachment;', response.headers['Content-Disposition'])
+        self.assertTrue(response.content.startswith(b'\xef\xbb\xbf'))
+        rows = list(csv.reader(io.StringIO(response.content.decode('utf-8-sig'))))
+        self.assertEqual(len(rows), 23)
+        self.assertEqual(rows[1], ['\'=测试, "标题"', '2024-01-01 00:02:00', '100.0', '100.0', '100.00%'])
+        self.assertEqual(self.get('watch-history.csv', q='x'*101).status_code, 422)
 
     def test_delete_and_isolation(self):
         url='/api/spaces/learning/watch-history/'+self.ids[0]

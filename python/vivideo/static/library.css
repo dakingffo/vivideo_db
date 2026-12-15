@@ -135,3 +135,11 @@
 #video-note-revisions>details{border-top:1px solid var(--line);padding:8px 0}
 #video-note-revisions pre{font:inherit;font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.9;padding:8px 0;color:var(--ink)}
 @media(max-width:700px){#video-notes-dialog{padding:20px;max-height:calc(100dvh - 24px)}#video-notes-dialog h2{font-size:19px}#video-notes-dialog .video-notes-picker{gap:5px}#video-notes-dialog textarea{min-height:145px}}
+
+#library .library-section{margin:10px 0;border:1px solid var(--library-border);border-radius:12px;background:var(--library-surface)}
+#library .library-section>summary{display:flex;align-items:center;gap:12px;padding:13px 16px;cursor:pointer;list-style:none}
+#library .library-section>summary::-webkit-details-marker{display:none}
+#library .library-section>summary strong{font-size:12px;font-weight:500}
+#library .library-section>summary [role=status]{font-size:10px;color:var(--muted)}
+#library .library-section[open]>summary .library-fold{transform:rotate(180deg)}
+#library .library-section-body{padding:0 12px 12px}

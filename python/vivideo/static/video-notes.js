@@ -49,7 +49,7 @@ async function open(item){
  if(!item||!canLeave())return;
  origin=spaceId;video=item;editable();$('video-notes-video').textContent=item.title;dialog.showModal();await loadList();
 }
-$('library-grid').addEventListener('click',event=>{const button=event.target.closest('[data-video-note]');if(button)open(window.videoCatalog?.find(button.dataset.videoNote));});
+$('library').addEventListener('click',event=>{const button=event.target.closest('[data-video-note]');if(button)open(window.videoCatalog?.find(button.dataset.videoNote));});
 $('close-video-notes').onclick=close;
 dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
 $('video-notes-select').onchange=()=>selectNote($('video-notes-select').value);
@@ -80,5 +80,5 @@ $('video-note-versions').addEventListener('toggle',async()=>{
  try{const data=await api('/notes/'+id+'/revisions?limit=20');if(token!==generation||current?.id!==id||origin!==spaceId)return;$('video-note-revisions').replaceChildren(...data.items.map(revision=>{const row=document.createElement('details'),title=document.createElement('summary'),body=document.createElement('pre');title.textContent='版本 '+revision.version+' · '+new Date(revision.saved).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'});body.textContent=revision.title+'\n\n'+revision.content;row.append(title,body);return row;}));}
  catch(e){if(token===generation)status(e.message,true);}
 });
-window.videoNotes={canLeave,setSpace(){++generation;++operation;reading?.abort();dialog.close();writing=false;loading=false;video=null;current=null;baseline='';sync();}};
+window.videoNotes={canLeave,open,setSpace(){++generation;++operation;reading?.abort();dialog.close();writing=false;loading=false;video=null;current=null;baseline='';sync();}};
 })();

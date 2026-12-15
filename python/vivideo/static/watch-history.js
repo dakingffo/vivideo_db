@@ -56,7 +56,40 @@ async function remove(item,origin,button){
  catch(e){if(origin===spaceId&&ticket===version)error(e.message);}
  finally{if(deletion===deleteVersion)deleting=false;if(button.isConnected)button.disabled=false;}
 }
-$('#watch-range-form').onsubmit=event=>{event.preventDefault();currentPage=1;root.querySelectorAll('[data-watch-days]').forEach(b=>b.classList.remove('selected'));refresh();};
+async function exportHistory(event){
+ event.preventDefault();
+ const button=$('#watch-export'),origin=spaceId;
+ if(button.disabled)return;
+ error();
+ button.disabled=true;
+ try{
+  const params=range();
+  params.set('q',$('#watch-query').value.trim());
+  const response=await fetch(`/api/spaces/${origin}/watch-history.csv?${params}`);
+  if(!response.ok){
+   const data=await response.json().catch(()=>null);
+   throw Error(typeof data?.detail==='string'?data.detail:'导出失败，请稍后重试。');
+  }
+  const blob=await response.blob();
+  if(origin!==spaceId)return;
+  const url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;
+  link.download=response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1]||'watch-history.csv';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }catch(e){if(origin===spaceId)error(e.message);}
+ finally{button.disabled=false;}
+}
+$('#watch-range-form').onsubmit=exportHistory;
+for(const id of ['#watch-from','#watch-to']){
+ $(id).addEventListener('change',()=>{
+  currentPage=1;
+  root.querySelectorAll('[data-watch-days]').forEach(button=>button.classList.remove('selected'));
+  refresh();
+ });
+}
 $('#watch-search-form').onsubmit=event=>{event.preventDefault();currentPage=1;refresh();};
 root.querySelectorAll('[data-watch-days]').forEach(b=>b.onclick=()=>{preset(Number(b.dataset.watchDays));currentPage=1;refresh();});
 $('#watch-prev').onclick=()=>{if(currentPage>1){currentPage--;refresh();}};$('#watch-next').onclick=()=>{if(currentPage<totalPages){currentPage++;refresh();}};

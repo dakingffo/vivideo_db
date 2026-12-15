@@ -61,6 +61,13 @@ async def main():
                     await page.locator('#watch-search-form button').click()
                     await page.wait_for_selector('#watch-records .watch-empty')
                     assert await page.locator('#watch-count').inner_text()=='2'
+                    await page.locator('#watch-query').fill('SQL')
+                    async with page.expect_download() as pending:
+                        await page.get_by_role('button', name='导出 CSV').click()
+                    download = await pending.value
+                    assert download.suggested_filename.endswith('.csv')
+                    contents = Path(await download.path()).read_text(encoding='utf-8-sig')
+                    assert 'SQL 入门' in contents and '事务与索引' not in contents
                     await page.locator('#watch-query').fill('')
                     await page.locator('#watch-search-form button').click()
                     await page.wait_for_selector('.watch-delete')

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ViVideo · 找到此刻想看的</title><link rel="stylesheet" href="/static/style.css?v=library-5"><link rel="stylesheet" href="/static/library.css?v=library-5"><link rel="stylesheet" href="/static/watch-history.css?v=1"><link rel="stylesheet" href="/static/navigation.css?v=5"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ViVideo · 找到此刻想看的</title><link rel="stylesheet" href="/static/style.css?v=player-1"><link rel="stylesheet" href="/static/library.css?v=library-6"><link rel="stylesheet" href="/static/watch-history.css?v=1"><link rel="stylesheet" href="/static/navigation.css?v=12"></head>
 <body>
 <header class="app-topbar">
   <div class="topbar-glass" aria-hidden="true">
@@ -27,24 +27,48 @@
   <h2 id="session-recommendations-title">本会话推荐</h2>
   <div id="session-recommendations-list" class="session-recommendations-list" tabindex="0" role="region" aria-label="本会话推荐的视频" aria-live="polite"></div>
 </aside>
-<div class="discover-content"><div class="watch-region" id="watch-region"><div class="conversation-stage"><div id="welcome-panel" class="welcome-panel"><div class="welcome-content"><div class="recommendations"><div class="section-heading"><div><h2 id="result-title">为你的好奇心准备</h2><p id="result-subtitle">看看推荐结果会如何呈现，或开始一段新的对话</p></div><div class="shelf-tools"><span class="pill">示例内容 · 5 条</span><button id="carousel-prev" aria-label="向左滚动推荐">←</button><button id="carousel-next" aria-label="向右滚动推荐">→</button></div></div>
-<div id="video-grid" class="video-grid recommendation-track" tabindex="0" aria-label="视频推荐，左右方向键滚动"></div>
-</div>
-<div class="section-heading conversation-heading"><h2>我们从哪里开始？</h2></div>
+<div class="discover-content"><div class="watch-region" id="watch-region"><div class="conversation-stage"><div id="welcome-panel" class="welcome-panel"><div class="welcome-content"><div class="section-heading conversation-heading"><h2>我们从哪里开始？</h2></div>
 <div class="suggestions"><span>从这里开始</span><button data-prompt="想了解 AI Agent，适合入门，偏实战，20 分钟以内">✧ AI Agent 入门</button><button data-prompt="推荐一些能拓宽视野的科技视频">↗ 拓宽科技视野</button><button data-prompt="只有十分钟，想学一个有趣的新知识">◷ 十分钟学点新知</button></div>
+<div class="welcome-glass" aria-hidden="true">
+  <div class="topbar-glass"><div class="topbar-liquid"></div></div>
+  <div class="space-art" id="welcome-space-art">
+    <div class="welcome-art-side welcome-art-left"></div>
+    <div class="welcome-logo">
+      <div class="topbar-particles"></div>
+      <span class="welcome-logo-mark">v<span>ı</span></span>
+    </div>
+    <div class="welcome-art-side welcome-art-right"></div>
+  </div>
+</div>
 </div></div>
 <div class="conversation hidden" id="conversation" aria-live="polite"></div></div>
+<div id="conversation-curtain" class="conversation-curtain" aria-hidden="true" hidden>
+  <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+</div>
 <div class="composer-wrap"><form id="chat-form" class="composer"><label class="sr-only" for="message">描述你想看的视频</label><textarea id="message" rows="2" maxlength="4000" placeholder="想学点什么？试试「推荐一些 AI Agent 入门视频，偏实战，20 分钟以内」"></textarea><div class="composer-bottom"><span>✦ 用自然语言描述主题、时长或更多细节</span><button id="send" type="submit" aria-label="发送推荐需求">↗</button></div></form><div class="composer-meta"><label class="toggle-label"><input type="checkbox" id="personalized" checked><span class="switch"></span>结合我的长期偏好</label><span>Enter 发送 · Shift + Enter 换行</span></div></div>
 
-<section id="watch-player" class="watch-player" aria-labelledby="watch-title" hidden><div class="watch-toolbar"><div><span id="watch-provider"></span><strong id="watch-title">视频播放</strong></div><a id="watch-source" target="_blank" rel="noopener noreferrer">原网页 ↗</a><button id="close-watch" type="button" aria-label="关闭视频，返回对话">返回对话 ×</button></div><div class="watch-screen"><div id="watch-mount"></div><p id="watch-loading" role="status">正在加载播放器…</p></div><div class="watch-input"><span aria-hidden="true">▤</span><input type="text" placeholder="弹幕输入 · 即将开放" aria-label="弹幕输入，暂未开放" disabled><button type="button" aria-label="发送弹幕，暂未开放" disabled>↗</button></div><p id="watch-note" class="watch-note" role="status"></p></section></div>
-</div><aside class="history-sidebar" aria-label="历史对话"><div class="history-heading"><h2>历史对话</h2><button id="history-new" aria-label="开始新对话">＋</button></div><p class="history-caption">每一次好奇，都有迹可循</p><div id="history-list"></div><div class="history-local">仅保存在当前浏览器</div></aside>
+<section id="watch-player" class="watch-player" aria-labelledby="watch-title" hidden><div class="watch-toolbar"><div><span id="watch-provider"></span><strong id="watch-title">视频播放</strong></div><a id="watch-source" target="_blank" rel="noopener noreferrer">原网页 ↗</a><button id="close-watch" type="button" aria-label="关闭视频，返回对话">返回对话 ×</button></div><div class="watch-screen"><div id="watch-mount"></div><p id="watch-loading" role="status">正在加载播放器…</p></div><p id="watch-note" class="watch-note" role="status"></p></section></div>
+</div><aside class="history-sidebar" aria-label="历史对话"><div class="history-heading"><h2>历史对话</h2><button id="history-new" aria-label="开始新对话">＋</button></div><p class="history-caption">每一次好奇，都有迹可循</p><div id="history-list"></div></aside>
 </section>
 <section id="library" class="page hidden">
   <div class="intro library-intro"><div><span class="eyebrow">YOUR KNOWLEDGE SHELF</span><h1>把好内容，留下来。</h1><p>每一次好奇，都有值得留下的片段。</p></div><div class="library-top-actions"><button id="manage-catalog-tags" class="library-secondary" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h7l7 7-6 6-8-8V4Z"/><circle cx="6.5" cy="7" r="1"/></svg>管理标签</button><button id="open-library-download" class="primary" type="button">＋ 添加视频</button></div></div>
   <section class="directory" aria-label="视频检索">
+    <details id="library-saved" class="library-section">
+      <summary><strong>收藏</strong><span id="saved-status" role="status"></span><span class="library-fold" aria-hidden="true">⌄</span></summary>
+      <div class="library-section-body">
+        <div id="saved-grid" class="video-grid" aria-label="收藏"></div>
+        <nav id="saved-pagination" class="library-pagination" aria-label="收藏分页" hidden><button id="saved-previous" type="button">← 上一页</button><span id="saved-page-status"></span><button id="saved-next" type="button">下一页 →</button></nav>
+      </div>
+    </details>
+    <details id="library-unready" class="library-section">
+      <summary><strong>未就绪</strong><span id="unready-status" role="status"></span><span class="library-fold" aria-hidden="true">⌄</span></summary>
+      <div class="library-section-body">
+        <div id="unready-grid" class="video-grid" aria-label="未就绪"></div>
+        <nav id="unready-pagination" class="library-pagination" aria-label="未就绪分页" hidden><button id="unready-previous" type="button">← 上一页</button><span id="unready-page-status"></span><button id="unready-next" type="button">下一页 →</button></nav>
+      </div>
+    </details>
     <div class="library-toolbar">
       <form id="search-form" class="library-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><label class="sr-only" for="search">搜索标题或作者</label><input id="search" type="search" maxlength="100" placeholder="搜索标题或作者…"><button type="submit">搜索</button></form>
-      <label class="library-select"><span class="sr-only">缓存状态</span><select id="cache-state"><option value="">全部状态</option><option value="ready">可播放</option><option value="queued">排队中</option><option value="downloading">下载中</option><option value="processing">处理中</option><option value="missing">未缓存</option><option value="failed">下载失败</option></select></label>
       <label class="library-check"><input type="checkbox" id="untagged"><span>未分类</span></label>
     </div>
     <div class="library-tag-line"><span class="library-filter-caption">内容标签</span><div id="filter-tags" class="choices"></div><label class="library-match"><span class="sr-only">标签匹配方式</span><select id="tag-mode"><option value="all">全部匹配</option><option value="any">任一匹配</option></select></label></div>
@@ -62,7 +86,7 @@
 <section id="profile" class="page hidden"><div class="intro"><span class="eyebrow">MADE FOR YOU, BY YOU</span><h1>你的兴趣，由你定义。</h1><p>查看和调整长期偏好。新的对话需求不会自动写入你的画像。</p></div><div class="profile-panel"><h2>长期兴趣</h2><p>来源：首次体验的示例标签及你的手动编辑 · 仅保存在当前浏览器</p><div id="tags"></div><form id="tag-form"><label class="sr-only" for="tag-input">添加兴趣标签</label><input id="tag-input" maxlength="24" placeholder="添加兴趣，例如：机器学习"><button class="primary">添加兴趣 +</button></form><div class="profile-info">偏好只在开启「结合我的长期偏好」时随推荐请求发送。你可以随时删除标签。</div></div>
 <section id="watch-history-panel" aria-labelledby="watch-history-title">
   <div class="watch-section-heading"><div><span class="eyebrow">YOUR WATCHING JOURNEY</span><h2 id="watch-history-title">看过的，也留下足迹。</h2><p>回看这段时间里的探索。仅记录观看超过四分之一的视频。</p></div><span class="watch-timezone">北京时间 · UTC+8</span></div>
-  <form id="watch-range-form" class="watch-range"><div class="watch-presets" aria-label="快捷时间范围"><button type="button" data-watch-days="7" class="selected">最近七天</button><button type="button" data-watch-days="30">最近三十天</button></div><div class="watch-date-range"><label><span class="sr-only">开始日期</span><input id="watch-from" type="date" required></label><span>—</span><label><span class="sr-only">结束日期</span><input id="watch-to" type="date" required></label><button type="submit">查看 ↗</button></div></form>
+  <form id="watch-range-form" class="watch-range"><div class="watch-presets" aria-label="快捷时间范围"><button type="button" data-watch-days="7" class="selected">最近七天</button><button type="button" data-watch-days="30">最近三十天</button></div><div class="watch-date-range"><label><span class="sr-only">开始日期</span><input id="watch-from" type="date" required></label><span>—</span><label><span class="sr-only">结束日期</span><input id="watch-to" type="date" required></label><button id="watch-export" type="submit">导出 CSV</button></div></form>
   <p id="watch-error" role="alert" hidden></p>
   <div class="watch-metrics"><div class="watch-metric"><span>观看次数</span><strong id="watch-count">0</strong><small>次有效观看</small></div><div class="watch-metric"><span>探索视频</span><strong id="watch-videos">0</strong><small>条不同的视频</small></div><div class="watch-metric"><span>累计观看</span><strong id="watch-total">00:00</strong><small>统计观看时长</small></div><div class="watch-metric"><span>平均每次</span><strong id="watch-average">00:00</strong><small>统计观看时长</small></div></div>
   <div class="watch-insights"><section class="watch-insight"><div class="watch-subheading"><h3>每日足迹</h3><span>每天多一点好奇</span></div><div class="watch-table-scroll"><table id="watch-daily"><thead><tr><th>日期</th><th>次数</th><th>视频</th><th>观看时长</th></tr></thead><tbody></tbody></table></div></section><section class="watch-insight"><div class="watch-subheading"><h3>停留最多的内容</h3><span>按观看时长 · 前五</span></div><ol id="watch-ranking"></ol></section></div>
@@ -121,5 +145,5 @@
   <form id="video-notes-form"><label for="video-notes-name">笔记标题</label><input id="video-notes-name" maxlength="80" required placeholder="给这段想法起个名字"><label for="video-notes-content">我的笔记</label><textarea id="video-notes-content" maxlength="10000" rows="8" placeholder="记下一个观点、一个疑问，或下一步想做的事…"></textarea><p id="video-notes-status" role="status" aria-live="polite"></p><button id="reload-video-notes" type="button" hidden>重新加载已保存内容</button><div class="dialog-actions"><button id="delete-video-note" type="button" hidden>删除笔记</button><button id="save-video-note" class="primary" type="submit">保存笔记</button></div></form>
   <details id="video-note-versions" hidden><summary>修改记录 · 最近 20 次</summary><div id="video-note-revisions"></div></details>
 </dialog>
-<script src="/static/watch-accumulator.js"></script><script src="/static/app.js?v=topbar-1"></script><script src="/static/catalog.js?v=library-5"></script><script src="/static/watch-history.js?v=1"></script><script src="/static/video-notes.js?v=1"></script>
+<script src="/static/watch-accumulator.js"></script><script src="/static/app.js?v=topbar-10"></script><script src="/static/catalog.js?v=library-7"></script><script src="/static/watch-history.js?v=2"></script><script src="/static/video-notes.js?v=3"></script>
 </body></html>

@@ -15,15 +15,15 @@ const cacheLabels = {
 
 let tags = [];
 let cache = {assets:[], jobs:[]};
-let lastData;
-let lastMarkup = '';
-const catalogVideos = new Map();
+const readyView = {key: 'ready', grid: 'library-grid', status: 'video-status', prefix: ''};
+const savedView = {key: 'saved', grid: 'saved-grid', status: 'saved-status', prefix: 'saved-'};
+const unreadyView = {key: 'unready', grid: 'unready-grid', status: 'unready-status', prefix: 'unready-'};
+const views = [readyView, savedView, unreadyView];
+for (const view of views) view.offset = 0;
 let tagsReady = false;
 let tagRequest;
-let videoRequest;
 let writing = false;
 let writeVersion=0;
-let offset = 0;
 let query = '';
 let tagAction;
 let videoEdit;
@@ -115,7 +115,11 @@ function syncButtons() {
     $(id).disabled = writing;
   }
   $('managed-tags').querySelectorAll('button').forEach(node => { node.disabled = writing; });
-  $('library-grid').querySelectorAll('button').forEach(node => { node.disabled = writing || !tagsReady; });
+  for(const view of views){
+    $(view.grid).querySelectorAll('button').forEach(node => {
+      node.disabled = writing || (node.hasAttribute('data-edit-tags') && !tagsReady);
+    });
+  }
 }
 
 function renderManagedTags() {
@@ -147,7 +151,7 @@ async function loadTags() {
     if(unchanged)return;
     const available = new Set(tags.map(tag => tag.id));
     for (const id of selectedTags) {
-      if (!available.has(id)) selectedTags.delete(id);
+      if (!available.has(id)){selectedTags.delete(id);for(const view of views)view.offset=0;}
     }
     $('tag-status').textContent = tags.length ? '' : '还没有标签。';
     renderManagedTags();
@@ -162,56 +166,70 @@ async function loadTags() {
   }
 }
 
-function renderVideos(data) {
-  lastData=data;
-  catalogVideos.clear();
+function catalogVideo(item) {
+  return {id:item.video_id,title:item.title,author:item.author,url:item.url,summary:'',local:item.cache_state!=='missing',cache_state:item.cache_state,color:spaceId==='learning'?'mint':'blue',duration_seconds:item.duration_seconds};
+}
+
+function renderVideos(view, data) {
+  view.data=data;
   const markup=data.items.map(item => {
     const asset={pinned:item.pinned,bytes:item.bytes};
     const job=cache.jobs.find(j=>j.kind==='download'&&j.target===item.video_id&&['queued','running'].includes(j.status));
     const latest=cache.jobs.find(j=>j.kind==='download'&&j.target===item.video_id);
-    const video={id:item.video_id,title:item.title,author:item.author,url:item.url,summary:'',local:item.cache_state!=='missing',cache_state:item.cache_state,color:spaceId==='learning'?'mint':'blue',duration_seconds:item.duration_seconds};
-    catalogVideos.set(video.id,video);
+    const video=catalogVideo(item);
     const id=escapeHTML(video.id);
     const cover=item.cache_state==='ready'?coverMarkup(video):`<div class="cover catalog-placeholder ${video.color}"><span>▷</span><small>${escapeHTML(cacheLabels[item.cache_state]||item.cache_state)}</small></div>`;
     const labels=item.tags.map(t=>`<span>${escapeHTML(t.name)}</span>`).join('');
     const failure=item.cache_state==='failed'&&latest?.error?`<p class="catalog-failure">${escapeHTML(latest.error)}</p>`:'';
     return `<article class="card catalog-card" data-catalog-id="${id}">${cover}<div class="card-body"><h3>${escapeHTML(item.title)}</h3><div class="author">${escapeHTML(item.author||'未知作者')}</div><div class="card-tags"><span>${escapeHTML(cacheLabels[item.cache_state]||item.cache_state)}</span>${asset?.bytes?`<span>${formatBytes(asset.bytes)}</span>`:''}${labels}</div>${failure}<div class="card-actions"><button type="button" data-action="save" data-id="${id}" class="${saved[video.id]?'selected':''}">${saved[video.id]?'★ 已收藏':'☆ 收藏'}</button><button type="button" data-video-note="${id}">笔记</button><button type="button" data-edit-tags="${id}">编辑标签</button>${item.cache_state==='ready'?`<button type="button" data-catalog-action="pin" data-id="${id}">${asset?.pinned?'取消保留':'保留缓存'}</button>`:''}${job?`<button type="button" data-catalog-action="cancel" data-id="${id}">取消下载</button>`:['missing','failed'].includes(item.cache_state)?`<button type="button" data-catalog-action="retry" data-id="${id}">重新下载</button>`:''}<button type="button" class="catalog-delete" data-catalog-action="delete" data-id="${id}">删除</button></div></div></article>`;
-  }).join('')||'<div class="empty">还没有符合条件的视频。<br>调整筛选条件，或在下方粘贴视频链接开始下载。</div>';
-  if(markup!==lastMarkup){$('library-grid').innerHTML=markup;lastMarkup=markup;hydrateCovers($('library-grid'));}
-  const pages=Math.ceil(data.total/pageSize), current=Math.floor(offset/pageSize)+1;
-  $('video-status').textContent=data.total?'共 '+data.total+' 个视频':'暂无视频';
-  document.getElementById('saved-count').textContent=data.total;
-  $('page-status').textContent='第 '+current+' / '+Math.max(1,pages)+' 页';
-  $('pagination').hidden=pages<2;
-  $('previous').disabled=current<=1;$('next').disabled=current>=pages;
+  }).join('')||`<div class="empty">${view===savedView?'没有符合条件的已就绪收藏。':view===unreadyView?'没有符合条件的未就绪视频。':'还没有符合条件的视频。<br>调整筛选条件，或在下方粘贴视频链接开始下载。'}</div>`;
+  const grid=$(view.grid);
+  if(markup!==view.markup){grid.innerHTML=markup;view.markup=markup;hydrateCovers(grid);}
+  const pages=Math.ceil(data.total/pageSize), current=Math.floor(view.offset/pageSize)+1;
+  $(view.status).textContent=data.total?'共 '+data.total+' 个视频':'暂无视频';
+  if(view===readyView)$('saved-count').textContent=data.total;
+  $(view.prefix+'page-status').textContent='第 '+current+' / '+Math.max(1,pages)+' 页';
+  $(view.prefix+'pagination').hidden=pages<2;
+  $(view.prefix+'previous').disabled=current<=1;
+  $(view.prefix+'next').disabled=current>=pages;
   syncButtons();
 }
 
-async function loadVideos() {
-  videoRequest?.abort();
+async function loadVideos(view) {
+  view.request?.abort();
   const controller = new AbortController();
-  videoRequest = controller;
+  view.request = controller;
   const params = new URLSearchParams({
-    q: query, limit: pageSize, offset, tag_mode: $('tag-mode').value,
+    q: query, limit: pageSize, offset: view.offset, tag_mode: $('tag-mode').value,
   });
-  if ($('cache-state').value) params.set('cache_state', $('cache-state').value);
   if ($('untagged').checked) params.set('untagged', 'true');
   for (const id of selectedTags) params.append('tag_ids', id);
-  if(!lastData)$('video-status').textContent = '正在加载视频…';
-  $('load-error').hidden = true;
+  if(!view.data)$(view.status).textContent='正在加载…';
+  if(view===readyView)$('load-error').hidden=true;
   try {
-    const data = await request('/video-catalog?' + params, { signal: controller.signal });
-    if (controller.signal.aborted) return;
-    if (offset > 0 && offset >= data.total) {
-      offset = Math.floor(Math.max(0, data.total - 1) / pageSize) * pageSize;
-      return loadVideos();
+    let data;
+    if(view===savedView){
+      const videoIds=Object.keys(saved);
+      data=videoIds.length
+        ?await request('/video-catalog/saved?'+params,{method:'POST',body:{video_ids:videoIds},signal:controller.signal})
+        :{items:[],total:0};
+    }else{
+      params.set('availability',view.key);
+      data=await request('/video-catalog?'+params,{signal:controller.signal});
     }
-    renderVideos(data);
-  } catch (error) {
-    if (controller.signal.aborted) return;
-    $('video-status').textContent = '';
-    $('load-error-message').textContent = error.message;
-    $('load-error').hidden = false;
+    if(controller.signal.aborted)return;
+    if(view.offset>0&&view.offset>=data.total){
+      view.offset=Math.floor(Math.max(0,data.total-1)/pageSize)*pageSize;
+      return loadVideos(view);
+    }
+    renderVideos(view,data);
+  }catch(error){
+    if(controller.signal.aborted)return;
+    $(view.status).textContent=error.message;
+    if(view===readyView){
+      $('load-error-message').textContent=error.message;
+      $('load-error').hidden=false;
+    }
   }
 }
 
@@ -221,13 +239,12 @@ async function refresh({force=false}={}) {
   const pending = loadTags();
   const controller = tagRequest;
   await pending;
-  if (spaceId === space && !controller.signal.aborted) await loadVideos();
+  if (spaceId === space && !controller.signal.aborted) await Promise.all(views.map(loadVideos));
 }
 
 function filterChanged() {
-  offset = 0;
   $('tag-mode').disabled = selectedTags.size === 0;
-  loadVideos();
+  for(const view of views){view.offset=0;loadVideos(view);}
 }
 
 function openTagAction(kind, tag) {
@@ -247,17 +264,33 @@ function openTagAction(kind, tag) {
 }
 
 function renderVideoChoices() {
-  renderChoices($('video-tag-choices'), tags, videoEdit.selected, (id, input) => {
+  renderChoices($('video-tag-choices'), videoEdit.available, videoEdit.selected, (id, input) => {
     updateSelection(videoEdit.selected, id, input, 'video-action-error');
   });
 }
 
-function openVideoEditor(video) {
-  videoEdit = { id: video.video_id, selected: new Set(video.tags.map(tag => tag.id)) };
+function openVideoEditor(video, available = tags) {
+  videoEdit = { id: video.video_id, selected: new Set(video.tags.map(tag => tag.id)), available };
   $('video-dialog-name').textContent = video.title;
   showError('video-action-error');
   renderVideoChoices();
   $('video-dialog').showModal();
+}
+
+async function editRecommendationTags(video) {
+  if (writing || $('video-dialog').open) return;
+  const origin = spaceId;
+  try {
+    const [item, available] = await Promise.all([
+      request('/video-catalog/' + encodeURIComponent(video.id) + '/tags'),
+      request('/video-tags'),
+    ]);
+    if (origin === spaceId && page === 'discover' && !document.querySelector('dialog[open]')) {
+      openVideoEditor({ ...item, title: video.title }, available.items);
+    }
+  } catch (error) {
+    if (origin === spaceId && error.name !== 'AbortError') toast(error.message);
+  }
 }
 
 function readName(input) {
@@ -299,7 +332,7 @@ $('tag-action-form').addEventListener('submit', event => {
       await request(path, { method: 'PATCH', body: { name: readName($('rename-tag')) } });
     } else {
       await request(path, { method: 'DELETE' });
-      if (selectedTags.delete(tagAction.tag.id)) offset = 0;
+      if (selectedTags.delete(tagAction.tag.id)) for(const view of views)view.offset=0;
       renderFilterTags();
     }
     $('tag-dialog').close();
@@ -338,30 +371,29 @@ $('untagged').addEventListener('change', () => {
   filterChanged();
 });
 $('tag-mode').addEventListener('change', filterChanged);
-$('cache-state').addEventListener('change', filterChanged);
 $('retry').addEventListener('click', refresh);
-$('previous').addEventListener('click', () => { offset -= pageSize; loadVideos(); });
-$('next').addEventListener('click', () => { offset += pageSize; loadVideos(); });
+for(const view of views){
+  $(view.prefix+'previous').onclick=()=>{view.offset-=pageSize;loadVideos(view);};
+  $(view.prefix+'next').onclick=()=>{view.offset+=pageSize;loadVideos(view);};
+}
 
 function resetSpace() {
   ++writeVersion;writing=false;
-  videoRequest?.abort();tagRequest?.abort();
+  for(const view of views){view.request?.abort();view.data=null;view.markup='';view.offset=0;$(view.grid).replaceChildren();$(view.prefix+'pagination').hidden=true;}
+  tagRequest?.abort();
   $('tag-dialog').close();$('video-dialog').close();$('catalog-manager').close();
-  catalogVideos.clear();lastData=null;lastMarkup='';cache={assets:[],jobs:[]};
-  $('library-grid').replaceChildren();
+  cache={assets:[],jobs:[]};
   tags = [];
   tagsReady = false;
   selectedTags.clear();
   query = '';
-  offset = 0;
   $('search').value = '';
-  $('cache-state').value = '';
   $('tag-mode').value = 'all';
   $('untagged').checked = false;
   $('new-tag').value = '';
   $('pagination').hidden = true;
   $('load-error').hidden = true;
-  if(!lastData)$('video-status').textContent = '正在加载视频…';
+  $('video-status').textContent = '正在加载视频…';
   showError('create-error');
   showError('filter-error');
   renderManagedTags();
@@ -369,9 +401,9 @@ function resetSpace() {
   refresh();
  }
 
-$('library-grid').addEventListener('click', async event => {
+for(const view of views)$(view.grid).addEventListener('click', async event => {
   const editor=event.target.closest('[data-edit-tags]');
-  if(editor){const item=lastData?.items.find(v=>v.video_id===editor.dataset.editTags);if(item)openVideoEditor(item);return;}
+  if(editor){const item=view.data?.items.find(v=>v.video_id===editor.dataset.editTags);if(item)openVideoEditor(item);return;}
   const button=event.target.closest('[data-catalog-action]');if(!button||writing)return;
   const id=button.dataset.id,action=button.dataset.catalogAction,origin=spaceId;
   if(action==='delete'&&!confirm('删除此视频并清理对应缓存？笔记和观看历史会保留。'))return;
@@ -383,7 +415,7 @@ $('library-grid').addEventListener('click', async event => {
       for(const turn of recommendationTurns)turn.videos=(turn.videos||[]).filter(v=>v.id!==id);
       videos=videos.filter(v=>v.id!==id);restoreConversation();
     }else if(action==='pin'){
-      const asset=lastData.items.find(v=>v.video_id===id);
+      const asset=view.data.items.find(v=>v.video_id===id);
       await request('/local-videos/'+encodeURIComponent(id),{method:'PATCH',body:{pinned:!asset?.pinned}});
     }else if(action==='retry')await request('/local-videos/'+encodeURIComponent(id)+'/download',{method:'POST'});
     else {
@@ -398,6 +430,7 @@ $('manage-catalog-tags').onclick=()=>{$('catalog-manager').showModal();$('new-ta
 $('close-catalog-manager').onclick=()=>$('catalog-manager').close();
 $('catalog-manager').addEventListener('cancel',event=>{if(writing)event.preventDefault();});
 $('open-library-download').onclick=()=>{$('local-library').open=true;$('import-video-url').focus();};
-window.videoCatalog={refresh,setSpace:resetSpace,setCache(value){cache=value;if(lastData)renderVideos(lastData);},rerender(){if(lastData)renderVideos(lastData);},find(id){return catalogVideos.get(id);}};
+function renderCatalogViews(){for(const view of views)if(view.data)renderVideos(view,view.data);}
+window.videoCatalog={refresh,editRecommendationTags,setSpace:resetSpace,setCache(value){cache=value;renderCatalogViews();},rerender:renderCatalogViews,refreshSaved(){loadVideos(savedView);},find(id){const item=views.flatMap(view=>view.data?.items||[]).find(video=>video.video_id===id);return item?catalogVideo(item):undefined;}};
 renderFilterTags();
 })();

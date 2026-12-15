@@ -27,11 +27,11 @@ class GatewayTests(unittest.TestCase):
     def test_frontend_cache_is_revalidated_and_main_script_is_versioned(self):
         page = self.client.get('/')
         self.assertEqual(page.headers['cache-control'], 'no-cache')
-        self.assertIn('/static/app.js?v=topbar-1', page.text)
-        asset = self.client.get('/static/app.js?v=topbar-1')
+        self.assertIn('/static/app.js?v=topbar-10', page.text)
+        asset = self.client.get('/static/app.js?v=topbar-10')
         self.assertEqual(asset.status_code, 200)
         self.assertEqual(asset.headers['cache-control'], 'no-cache')
         if asset.headers.get('etag'):
-            cached = self.client.get('/static/app.js?v=topbar-1', headers={'If-None-Match':asset.headers['etag']})
+            cached = self.client.get('/static/app.js?v=topbar-10', headers={'If-None-Match':asset.headers['etag']})
             self.assertEqual(cached.status_code, 304)
             self.assertEqual(cached.headers['cache-control'], 'no-cache')

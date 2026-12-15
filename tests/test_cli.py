@@ -48,6 +48,22 @@ class PortableStartupTests(unittest.TestCase):
             self.assertEqual(cli.main(['doctor','--data-dir',directory]),1)
             run.assert_not_called()
 
+    @unittest.skipUnless(os.name == 'posix', 'POSIX socket reuse')
+    def test_restart_port_with_closing_connections(self):
+        with socket.socket() as listener, socket.socket() as client:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.bind(('127.0.0.1', 0))
+            listener.listen()
+            address = listener.getsockname()
+            client.settimeout(2)
+            client.connect(address)
+            connection, _ = listener.accept()
+            with connection:
+                listener.close()
+                connection.shutdown(socket.SHUT_WR)
+                self.assertEqual(client.recv(1), b'')
+            cli.check_bind(*address)
+
     def test_occupied_port_does_not_launch_any_worker(self):
         with socket.socket() as occupied,tempfile.TemporaryDirectory() as directory:
             occupied.bind(('127.0.0.1',0));occupied.listen();port=occupied.getsockname()[1]

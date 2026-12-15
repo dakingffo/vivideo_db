@@ -1,6 +1,7 @@
 """Space-local library, durable jobs, quotas and revision-scoped recommendation plans."""
 import json
 import os
+import re
 import shutil
 import time
 from pathlib import Path
@@ -94,7 +95,32 @@ def public_plan(db, plan):
     return {k:plan[k] for k in ('id','phase','topic','revision','status','error')} | {'candidates':[dict(r) for r in rows]}
 
 
-def commit_plan(db, sid, rid, draft, message, requested):
+def ready_cache_matches(db, space, topic, queries):
+    """Rank verified local assets by full query first, then by topic."""
+    topic = topic.strip().casefold()
+    keywords = [re.compile(r'(?<![a-z0-9])' + re.escape(word) + r'(?![a-z0-9])')
+                for word in re.findall(r'[a-z][a-z0-9]{2,}', topic)]
+    queries = [query.casefold() for query in queries if query]
+    exact, related = [], []
+    rows = db.execute("""SELECT a.video_id, a.relative_path, a.title, a.summary, v.query
+        FROM media_assets a JOIN videos v ON v.id=a.video_id
+        WHERE a.state='ready' ORDER BY a.last_access DESC, a.video_id""")
+    for row in rows:
+        text = ' '.join((row['title'], row['summary'], row['query'])).casefold()
+        full_match = any(query in text for query in queries)
+        if not full_match and not (topic and topic in text) and not any(term.search(text) for term in keywords):
+            continue
+        try:
+            asset_path(space, row['relative_path'])
+        except storage.StateError:
+            continue
+        (exact if full_match else related).append(row['video_id'])
+        if len(exact) >= 10:
+            break
+    return (exact + related)[:10], len(exact)
+
+
+def commit_plan(db, sid, rid, draft, message, requested, *, space):
     """Called INSIDE the successful chat transaction; no external effects here."""
     old = latest_plan(db,sid)
     first = old is None
@@ -112,6 +138,8 @@ def commit_plan(db, sid, rid, draft, message, requested):
         db.execute("UPDATE preparations SET status='superseded' WHERE session_id=?", (sid,))
         db.execute('INSERT INTO preparations(id,session_id,request_id,revision,phase,topic,queries,created) VALUES (?,?,?,?,?,?,?,?)',
                    (pid,sid,rid,revision,phase,topic[:200],json.dumps(queries,ensure_ascii=False),time.time()))
+        cached, _ = ready_cache_matches(db, space, topic, queries)
+        db.executemany('INSERT OR IGNORE INTO plan_candidates VALUES (?,?)', [(pid, vid) for vid in cached])
         enqueue(db,'search',pid,50)
         plan = db.execute('SELECT * FROM preparations WHERE id=?',(pid,)).fetchone()
     else:
